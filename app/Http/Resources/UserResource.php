@@ -19,10 +19,14 @@ class UserResource extends JsonResource
             'id' => $this->id, 
             'first_name' => $this->first_name, 
             'last_name' => $this->last_name, 
-            'email' => $this->email, 
+            'email' => $this->email,
+            'email_verified_at' => $this->email_verified_at,
+            'is_administrator' => $this->resource->isAdministrator(),
+            'can_access_admin' => $this->resource->canAccessAdmin(),
+            'permissions' => $this->resource->permissions()->values(),
             // "user_role" => $this->role
             "role_id" => $this->role_id,
-            'role'       => new RoleResource($this->whenLoaded('role', $this->role)),
+            'role'       => new RoleResource($this->role),
         ];
     }
 }

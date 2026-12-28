@@ -2,96 +2,55 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Roles\SaveRole;
+use App\Http\Requests\RoleRequest;
 use App\Http\Resources\RoleResource;
 use App\Models\Role;
-use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 class RoleController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(): AnonymousResourceCollection
     {
-        \Gate::authorize("view", "roles");
-        return RoleResource::collection(Role::all());
+        Gate::authorize('viewAny', Role::class);
+
+        return RoleResource::collection(Role::with('permissions')->orderBy('name')->get());
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function store(RoleRequest $request, SaveRole $save): JsonResponse
     {
-        \Gate::authorize("edit", "roles");
-        $role = Role::create($request->only("name"));
+        $role = $save(null, $request->validated('name'), $request->validated('permissions'));
 
-        if( $permission_ids = $request->input("permissions") ) {
-            foreach( $permission_ids as $permission_id ) {
-                \DB::table("role_permission")->insert([
-                    "role_id" => $role->id,
-                    "permission_id" => $permission_id,
-                ]);
-            }
-        }
-
-        return response()->json(["role" => new RoleResource($role)], Response::HTTP_CREATED);
+        return (new RoleResource($role))->response()->setStatusCode(201);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
+    public function show(Role $role): RoleResource
     {
-        \Gate::authorize("view", "roles");
-        $role = Role::find($id); 
+        Gate::authorize('view', $role);
 
-        if( !$role ) return response()->json(["message" => "Role not found for id: $id"], Response::HTTP_NOT_FOUND);
-
-        return response()->json(new RoleResource($role), Response::HTTP_ACCEPTED);
+        return new RoleResource($role->load('permissions'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, string $id)
+    public function update(RoleRequest $request, Role $role, SaveRole $save): RoleResource
     {
-        \Gate::authorize("edit", "roles");
-        $role = Role::find($id);
-
-        if( !$role ) return response()->json(["message" => "Role not found for id: $id"], Response::HTTP_NOT_FOUND);
-
-        $role->update(
-            $request->only("name")
-        );
-        
-        \DB::table("role_permission")->where("role_id", $role->id)->delete();
-
-        if( $permission_ids = $request->input("permissions") ) {
-            foreach( $permission_ids as $permission_id ) {
-                \DB::table("role_permission")->insert([
-                    "role_id" => $role->id,
-                    "permission_id" => $permission_id,
-                ]);
-            }
-        }
-
-        return response()->json(new RoleResource($role), Response::HTTP_ACCEPTED);
+        return new RoleResource($save($role, $request->validated('name'), $request->validated('permissions')));
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
+    public function destroy(Role $role): Response
     {
-        \Gate::authorize("edit", "roles");
-        $role = Role::find($id);
+        Gate::authorize('delete', $role);
+        DB::transaction(function () use ($role): void {
+            $role = Role::query()->lockForUpdate()->findOrFail($role->id);
+            abort_if($role->isSystem(), 403);
+            abort_if($role->users()->exists(), 409, 'Reassign users before deleting this role.');
+            $role->permissions()->detach();
+            $role->delete();
+        });
 
-        if( !$role ) return response()->json(["message" => "Role not found for id: $id"], Response::HTTP_NOT_FOUND);
-
-        \DB::table("role_permission")->where("role_id", $role->id)->delete();
-        $role->delete();
-
-        return response()->json(null, Response::HTTP_NO_CONTENT);
+        return response()->noContent();
     }
 }

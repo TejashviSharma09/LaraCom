@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Lock, Mail, User, Loader2, ArrowLeft } from 'lucide-react';
 
@@ -11,14 +11,14 @@ export default function Login() {
 
     const [isRegister, setIsRegister] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
+    const [error, setError] = useState(new URLSearchParams(location.search).has('error') ? 'Social sign-in failed. For an existing email, sign in with your password and link the provider in Account settings.' : '');
 
     const [form, setForm] = useState({
         first_name: '',
         last_name: '',
         email: '',
         password: '',
-        password_confirm: '',
+        password_confirmation: '',
     });
 
     const from = location.state?.from?.pathname || '/';
@@ -29,28 +29,26 @@ export default function Login() {
         setLoading(true);
 
         try {
-            if (isRegister) {
-                await register(form);
-                await login(form.email, form.password);
-            } else {
-                await login(form.email, form.password);
-            }
-            navigate(from, { replace: true });
+            if (isRegister) await register(form);
+            const profile = await login(form.email, form.password);
+            navigate(profile.email_verified_at ? from : '/verify-email', { replace: true });
         } catch (err) {
-            setError(err.response?.data?.message || 'Authentication failed. Please check your credentials.');
+            setError(err.response?.data?.message || err.message || 'Authentication failed. Please check your credentials.');
         } finally {
             setLoading(false);
         }
     };
 
-    const handleSocialLogin = async (provider) => {
+    const handleSocialLogin = async provider => {
+        setError('');
+        setLoading(true);
         try {
-            const res = await axios.get(`/api/v1/auth/${provider}/redirect`);
-            if (res.data?.redirect_url) {
-                window.location.href = res.data.redirect_url;
-            }
-        } catch {
-            setError(`Configure ${provider.toUpperCase()} keys in .env to enable OAuth redirect.`);
+            const { data } = await axios.get('/api/v1/auth/' + provider + '/redirect');
+            window.location.assign(data.redirect_url);
+        } catch (err) {
+            setError(err.response?.data?.message || 'Could not start social sign-in.');
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -122,6 +120,7 @@ export default function Login() {
                             required
                             type="password"
                             placeholder="Password"
+                            minLength={isRegister ? 12 : undefined}
                             value={form.password}
                             onChange={(e) => setForm({ ...form, password: e.target.value })}
                             className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm"
@@ -135,8 +134,8 @@ export default function Login() {
                                 required
                                 type="password"
                                 placeholder="Confirm Password"
-                                value={form.password_confirm}
-                                onChange={(e) => setForm({ ...form, password_confirm: e.target.value })}
+                                value={form.password_confirmation}
+                                onChange={(e) => setForm({ ...form, password_confirmation: e.target.value })}
                                 className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm"
                             />
                         </div>
@@ -152,29 +151,16 @@ export default function Login() {
                     </button>
                 </form>
 
-                {/* Social Login Buttons */}
-                <div className="space-y-3 pt-2 border-t border-slate-800">
-                    <p className="text-[11px] text-center text-slate-500 uppercase tracking-wider">
-                        Or continue with Socialite OAuth
-                    </p>
-                    <div className="grid grid-cols-2 gap-2.5">
-                        {[
-                            { id: 'google', label: 'Google' },
-                            { id: 'github', label: 'GitHub' },
-                            { id: 'facebook', label: 'Facebook' },
-                            { id: 'linkedin-openid', label: 'LinkedIn' },
-                        ].map((p) => (
-                            <button
-                                key={p.id}
-                                type="button"
-                                onClick={() => handleSocialLogin(p.id)}
-                                className="py-2 px-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-xs font-medium text-slate-300 transition"
-                            >
-                                {p.label}
-                            </button>
-                        ))}
-                    </div>
+                {!isRegister && <Link to="/forgot-password" className="block text-center text-sm text-indigo-400">
+                    Forgot password?
+                </Link>}
+                <div className="grid grid-cols-2 gap-2">
+                    {[['google', 'Google'], ['github', 'GitHub'], ['facebook', 'Facebook'], ['linkedin-openid', 'LinkedIn']].map(([id, label]) =>
+                        <button key={id} type="button" disabled={loading} onClick={() => handleSocialLogin(id)}
+                            className="rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm disabled:opacity-50">{label}</button>
+                    )}
                 </div>
+                <p className="text-xs text-slate-400">If you already have an account, sign in first and link your provider from Account settings. Unverified provider emails cannot create accounts.</p>
 
                 <div className="text-center text-xs text-slate-400">
                     {isRegister ? 'Already have an account?' : "Don't have an account?"}{' '}

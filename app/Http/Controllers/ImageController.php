@@ -3,21 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ImageCreateRequest;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
+use Illuminate\Http\JsonResponse;
 
 class ImageController extends Controller
 {
-    public function upload(ImageCreateRequest $request) {
-        \Gate::authorize("edit", "orders");
+    public function upload(ImageCreateRequest $request): JsonResponse
+    {
+        $path = $request->file('image')->store('products', 'public');
+        abort_if($path === false, 503, 'Unable to store image.');
 
-        $file = $request->file("image");
-        $name = Str::random(10);
-        $url = Storage::putFileAs("images", $file, $name . "." . $file->extension()); 
-
-        return [
-            "url" => env("APP_URL")."/".$url
-        ];
+        return response()->json(['url' => '/storage/'.$path], 201);
     }
 }

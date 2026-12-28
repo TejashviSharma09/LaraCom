@@ -2,23 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
 use App\Http\Resources\ChartResource;
 use App\Models\Order;
-use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 class DashboardController extends Controller
 {
-    public function chart() {
-        \Gate::authorize("view", "orders");
+    public function chart(): AnonymousResourceCollection
+    {
+        Gate::authorize('view-revenue');
 
-        $ordersDetails = Order::query()
-            ->join("order_items", "orders.id", "order_items.order_id")
-            // ->selectRaw("DATE_FORMAT(orders.created_at, '%Y-%M-%D') as 'Order Date', sum(order_items.quantity*order_items.price) as 'Order Gross Revenue'")
-            ->selectRaw("strftime('%Y-%m-%d', orders.created_at) as 'Order Date', sum(order_items.quantity*order_items.price) as 'Order Gross Revenue'")
-            ->groupBy("Order Date")
-            ->orderBy("Order Date", "desc")
+        $rows = Order::query()
+            ->where('status', OrderStatus::Paid->value)
+            ->where('currency', config('checkout.currency'))
+            ->whereNotNull('total_minor')
+            ->selectRaw('DATE(created_at) AS order_date, SUM(total_minor) AS gross_minor')
+            ->groupByRaw('DATE(created_at)')
+            ->orderBy('order_date', 'desc')
             ->get();
 
-        return ChartResource::collection($ordersDetails);
+        return ChartResource::collection($rows);
     }
 }

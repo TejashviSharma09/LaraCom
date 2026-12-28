@@ -24,9 +24,12 @@ export const AuthProvider = ({ children }) => {
     const fetchUser = useCallback(async () => {
         try {
             const res = await axios.get('/api/v1/user');
-            setUser(res.data.data ?? res.data);
+            const profile = res.data.data ?? res.data;
+            setUser(profile);
+            return profile;
         } catch {
             setUser(null);
+            return null;
         } finally {
             setLoading(false);
         }
@@ -38,28 +41,25 @@ export const AuthProvider = ({ children }) => {
 
     // Login via /api/v1/login
     const login = async (email, password) => {
-        const res = await axios.post('/api/v1/login', { email, password });
-        if (res.data?.token || res.data?.jwt) {
-            localStorage.setItem('api_token', res.data.token || res.data.jwt);
-        }
-        await fetchUser();
-        return res.data;
+        await axios.get('/sanctum/csrf-cookie');
+        await axios.post('/api/v1/login', { email, password });
+        const profile = await fetchUser();
+        if (!profile) throw new Error('Session could not be established.');
+        return profile;
     };
 
     // Register via /api/v1/register
     const register = async (payload) => {
+        await axios.get('/sanctum/csrf-cookie');
         const res = await axios.post('/api/v1/register', payload);
         return res.data;
     };
 
     // Logout via /api/v1/logout
     const logout = async () => {
-        try {
-            await axios.post('/api/v1/logout');
-        } finally {
-            localStorage.removeItem('api_token');
-            setUser(null);
-        }
+        await axios.get('/sanctum/csrf-cookie');
+        await axios.post('/api/v1/logout');
+        setUser(null);
     };
 
     // RBAC Checkers (Supports Laravel UserResource with nested role & permissions)
@@ -71,7 +71,7 @@ export const AuthProvider = ({ children }) => {
 
     const hasPermission = (permissionName) => {
         if (!user) return false;
-        if (hasRole('Admin')) return true;
+        if (user.is_administrator) return true;
         const perms = user.permissions || user.role?.permissions || [];
         return perms.some(p => (typeof p === 'string' ? p === permissionName : p.name === permissionName));
     };

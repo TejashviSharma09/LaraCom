@@ -17,42 +17,10 @@ import {
     X,
 } from 'lucide-react';
 
-const FALLBACK_PRODUCTS = [
-    {
-        id: 1,
-        title: 'Pro Wireless Mechanical Keyboard',
-        description: 'Hot-swappable RGB tactile switches with aircraft-grade aluminum frame.',
-        price: 149.99,
-        image: 'https://images.unsplash.com/photo-1595225476474-87563907a212?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-        id: 2,
-        title: 'Studio Active Noise-Canceling Headphones',
-        description: '40-hour battery life, lossless USB-C audio, and spatial head tracking.',
-        price: 279.00,
-        image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-        id: 3,
-        title: 'UltraWide 34" Curved Creator Monitor',
-        description: 'WQHD IPS panel with 99% DCI-P3 color accuracy and 90W Thunderbolt hub.',
-        price: 649.50,
-        image: 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-        id: 4,
-        title: 'Ergonomic Precision Vertical Mouse',
-        description: '8000 DPI optical sensor engineered to eliminate wrist pronation.',
-        price: 89.00,
-        image: 'https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&w=600&q=80',
-    },
-];
-
 export default function Storefront() {
     const {
         user,
         logout,
-        hasRole,
         cart,
         addToCart,
         updateCartQty,
@@ -65,19 +33,25 @@ export default function Storefront() {
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(true);
     const [cartOpen, setCartOpen] = useState(false);
+    const [catalogError, setCatalogError] = useState('');
+    const [page, setPage] = useState(1);
+    const [lastPage, setLastPage] = useState(1);
 
-    useEffect(() => {
-        axios
-            .get('/api/v1/products')
-            .then((res) => {
-                const list = res.data?.data || res.data;
-                setProducts(Array.isArray(list) && list.length ? list : FALLBACK_PRODUCTS);
-            })
-            .catch(() => {
-                setProducts(FALLBACK_PRODUCTS);
-            })
-            .finally(() => setLoading(false));
-    }, []);
+    const loadProducts = async nextPage => {
+        setLoading(true);
+        setCatalogError('');
+        try {
+            const { data } = await axios.get('/api/v1/products', { params: { page: nextPage } });
+            setProducts(prev => nextPage === 1 ? data.data : [...prev, ...data.data]);
+            setPage(data.meta?.current_page || 1);
+            setLastPage(data.meta?.last_page || 1);
+        } catch {
+            setCatalogError('Could not load products. Try again.');
+        } finally {
+            setLoading(false);
+        }
+    };
+    useEffect(() => { loadProducts(1); }, []);
 
     const filteredProducts = products.filter(
         (p) =>
@@ -113,7 +87,7 @@ export default function Storefront() {
 
                     {/* Right Actions */}
                     <div className="flex items-center gap-3">
-                        {hasRole(['Admin', 'Editor', 'Shop Manager']) && (
+                        {user?.can_access_admin && (
                             <Link
                                 to="/admin"
                                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/20 text-xs font-semibold transition"
@@ -125,11 +99,11 @@ export default function Storefront() {
 
                         {user ? (
                             <div className="flex items-center gap-2">
-                                <span className="text-xs text-slate-400 hidden md:inline">
-                                    Hi, <strong className="text-slate-200">{user.first_name || user.name}</strong>
+                                <span className="text-xs text-slate-400">
+                                    Hi, <Link className="text-indigo-400" to="/account">{user.first_name || user.name}</Link>
                                 </span>
                                 <button
-                                    onClick={logout}
+                                    onClick={() => logout().catch(() => setCatalogError('Could not sign out. Try again.'))}
                                     title="Sign Out"
                                     className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400 transition"
                                 >
@@ -229,6 +203,9 @@ export default function Storefront() {
             </main>
 
             {/* Slide-Over Cart Drawer */}
+            {catalogError && <p role="alert" className="text-center text-rose-300 p-3">{catalogError}</p>}
+            {page < lastPage && <div className="text-center p-5"><button disabled={loading} onClick={() => loadProducts(page + 1)} className="rounded-xl bg-indigo-600 px-5 py-3 disabled:opacity-50">Load more products</button></div>}
+
             {cartOpen && (
                 <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm">
                     <div className="w-full max-w-md bg-slate-900 border-l border-slate-800 h-full flex flex-col justify-between p-6">
@@ -295,7 +272,7 @@ export default function Storefront() {
                         {cart.length > 0 && (
                             <div className="pt-4 border-t border-slate-800 space-y-4">
                                 <div className="flex justify-between text-base font-bold">
-                                    <span>Subtotal</span>
+                                    <span>Estimated subtotal</span>
                                     <span>${cartTotal.toFixed(2)}</span>
                                 </div>
                                 <button

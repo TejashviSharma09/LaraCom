@@ -51,19 +51,10 @@ ChartJS.register(
     Filler
 );
 
-const MOCK_CHART = [
-    { date: '2026-11-10', sum: 420 },
-    { date: '2026-11-11', sum: 680 },
-    { date: '2026-11-12', sum: 510 },
-    { date: '2026-11-13', sum: 890 },
-    { date: '2026-11-14', sum: 1240 },
-    { date: '2026-11-15', sum: 950 },
-];
-
 export default function AdminDashboard() {
     const { user, logout, fetchUser, hasPermission } = useAuth();
 
-    const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | products | orders | users | roles | profile
+    const [activeTab, setActiveTab] = useState(hasPermission('view_orders') ? 'dashboard' : 'products'); // dashboard | products | orders | users | roles | profile
     const [chartType, setChartType] = useState('bar'); // bar | line
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState(null);
@@ -87,10 +78,12 @@ export default function AdminDashboard() {
         first_name: user?.first_name || '',
         last_name: user?.last_name || '',
         email: user?.email || '',
+        current_password: '',
     });
     const [passwordForm, setPasswordForm] = useState({
+        current_password: '',
         password: '',
-        password_confirm: '',
+        password_confirmation: '',
     });
 
     const notify = (msg, type = 'success') => {
@@ -112,9 +105,9 @@ export default function AdminDashboard() {
 
             if (chartRes.status === 'fulfilled') {
                 const c = chartRes.value.data?.data || chartRes.value.data;
-                setChartData(Array.isArray(c) && c.length ? c : MOCK_CHART);
+                setChartData(Array.isArray(c) ? c : []);
             } else {
-                setChartData(MOCK_CHART);
+                setChartData([]);
             }
 
             if (prodRes.status === 'fulfilled') {
@@ -210,8 +203,8 @@ export default function AdminDashboard() {
             const res = await axios.get(`/api/v1/orders/${id}`);
             setSelectedOrder(res.data?.data || res.data);
         } catch {
-            const fallback = orders.find((o) => o.id === id);
-            setSelectedOrder(fallback || null);
+            setSelectedOrder(null);
+            notify('Could not load order details', 'error');
         }
     };
 
@@ -224,7 +217,7 @@ export default function AdminDashboard() {
                 notify('User updated');
             } else {
                 await axios.post('/api/v1/users', userModal);
-                notify('User created (default password applied)');
+                notify('User created; verification email sent');
             }
             setUserModal(null);
             loadAllData();
@@ -277,8 +270,10 @@ export default function AdminDashboard() {
     const handleUpdateInfo = async (e) => {
         e.preventDefault();
         try {
-            await axios.put('/api/v1/user/info', profileInfo);
+            const { data } = await axios.put('/api/v1/user/info', profileInfo);
+            setProfileInfo(prev => ({ ...prev, current_password: '' }));
             await fetchUser();
+            if (data.reauthenticate) { window.location.assign('/login'); return; }
             notify('Profile information updated');
         } catch {
             notify('Failed to update profile info', 'error');
@@ -289,8 +284,9 @@ export default function AdminDashboard() {
         e.preventDefault();
         try {
             await axios.put('/api/v1/user/password', passwordForm);
-            setPasswordForm({ password: '', password_confirm: '' });
-            notify('Password updated');
+            setPasswordForm({ current_password: '', password: '', password_confirmation: '' });
+            await fetchUser();
+            window.location.assign('/login');
         } catch {
             notify('Failed to update password', 'error');
         }
@@ -298,11 +294,11 @@ export default function AdminDashboard() {
 
     // --- CHART.JS DATASETS ---
     const revenueChartData = {
-        labels: chartData.map((d) => d.date),
+        labels: chartData.map((d) => d.order_date),
         datasets: [
             {
                 label: 'Daily Revenue ($)',
-                data: chartData.map((d) => Number(d.sum)),
+                data: chartData.map((d) => Number(d.order_gross_revenue)),
                 backgroundColor: 'rgba(99, 102, 241, 0.5)',
                 borderColor: 'rgb(99, 102, 241)',
                 borderWidth: 2,
@@ -314,12 +310,10 @@ export default function AdminDashboard() {
     };
 
     const roleDistributionData = {
-        labels: roles.length ? roles.map((r) => r.name) : ['Admin', 'Editor', 'Viewer'],
+        labels: roles.map((r) => r.name),
         datasets: [
             {
-                data: roles.length
-                    ? roles.map((r) => users.filter((u) => u.role?.id === r.id || u.role_id === r.id).length || 1)
-                    : [2, 4, 8],
+                data: roles.map((r) => users.filter((u) => u.role?.id === r.id || u.role_id === r.id).length),
                 backgroundColor: ['#6366f1', '#10b981', '#f59e0b', '#ec4899'],
                 borderWidth: 0,
             },
@@ -340,13 +334,13 @@ export default function AdminDashboard() {
 
                     <nav className="space-y-1">
                         {[
-                            { id: 'dashboard', label: 'Analytics & Charts', icon: LayoutDashboard },
-                            { id: 'products', label: 'Products', icon: Package },
-                            { id: 'orders', label: 'Orders & CSV', icon: ShoppingCart },
-                            { id: 'users', label: 'Users', icon: Users },
-                            { id: 'roles', label: 'Roles & Permissions', icon: Shield },
-                            { id: 'profile', label: 'My Profile', icon: UserCheck },
-                        ].map((item) => {
+                            { id: 'dashboard', label: 'Analytics & Charts', icon: LayoutDashboard, allowed: hasPermission('view_orders') },
+                            { id: 'products', label: 'Products', icon: Package, allowed: hasPermission('edit_products') },
+                            { id: 'orders', label: 'Orders & CSV', icon: ShoppingCart, allowed: hasPermission('view_orders') },
+                            { id: 'users', label: 'Users', icon: Users, allowed: user.is_administrator },
+                            { id: 'roles', label: 'Roles & Permissions', icon: Shield, allowed: user.is_administrator },
+                            { id: 'profile', label: 'My Profile', icon: UserCheck, allowed: true },
+                        ].filter(item => item.allowed).map((item) => {
                             const Icon = item.icon;
                             const active = activeTab === item.id;
                             return (
@@ -376,7 +370,7 @@ export default function AdminDashboard() {
                         <span>View Storefront</span>
                     </Link>
                     <button
-                        onClick={logout}
+                        onClick={() => logout().catch(() => notify('Could not sign out', 'error'))}
                         className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition"
                     >
                         <LogOut className="w-4 h-4" />
@@ -419,13 +413,13 @@ export default function AdminDashboard() {
                 )}
 
                 {/* TAB 1: DASHBOARD & CHART.JS */}
-                {activeTab === 'dashboard' && (
+                {activeTab === 'dashboard' && hasPermission('view_orders') && (
                     <div className="space-y-6">
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                             {[
-                                { label: 'Total Products', val: products.length },
-                                { label: 'Total Orders', val: orders.length },
-                                { label: 'Registered Users', val: users.length },
+                                { label: 'Loaded Products', val: products.length },
+                                { label: 'Loaded Orders', val: orders.length },
+                                { label: 'Loaded Users', val: users.length },
                                 { label: 'Active Roles', val: roles.length },
                             ].map((stat, idx) => (
                                 <div key={idx} className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
@@ -438,7 +432,7 @@ export default function AdminDashboard() {
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                             <div className="lg:col-span-2 bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4">
                                 <div className="flex items-center justify-between">
-                                    <h3 className="font-bold text-sm">Daily Sales Chart (GET /api/v1/chart)</h3>
+                                    <h3 className="font-bold text-sm">Verified paid revenue</h3>
                                     <div className="flex gap-2">
                                         {['bar', 'line'].map((t) => (
                                             <button
@@ -456,7 +450,7 @@ export default function AdminDashboard() {
                                     </div>
                                 </div>
                                 <div className="h-72">
-                                    {chartType === 'bar' ? (
+                                    {!chartData.length ? <p className="text-sm text-slate-400">No verified paid revenue available.</p> : chartType === 'bar' ? (
                                         <Bar data={revenueChartData} options={{ maintainAspectRatio: false }} />
                                     ) : (
                                         <Line data={revenueChartData} options={{ maintainAspectRatio: false }} />
@@ -465,7 +459,7 @@ export default function AdminDashboard() {
                             </div>
 
                             <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4">
-                                <h3 className="font-bold text-sm">Users by Role</h3>
+                                <h3 className="font-bold text-sm">Loaded users by role</h3>
                                 <div className="h-64 flex items-center justify-center">
                                     <Doughnut data={roleDistributionData} options={{ maintainAspectRatio: false }} />
                                 </div>
@@ -475,7 +469,7 @@ export default function AdminDashboard() {
                 )}
 
                 {/* TAB 2: PRODUCTS */}
-                {activeTab === 'products' && (
+                {activeTab === 'products' && hasPermission('edit_products') && (
                     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
                         <div className="flex justify-between items-center">
                             <h3 className="font-bold">Product Catalog</h3>
@@ -526,16 +520,16 @@ export default function AdminDashboard() {
                 )}
 
                 {/* TAB 3: ORDERS */}
-                {activeTab === 'orders' && (
+                {activeTab === 'orders' && hasPermission('view_orders') && (
                     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
                         <div className="flex justify-between items-center">
                             <h3 className="font-bold">Customer Orders</h3>
-                            <button
+                            {hasPermission('export_orders') && <button
                                 onClick={exportOrdersCsv}
                                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white"
                             >
                                 <Download className="w-4 h-4" /> Export CSV
-                            </button>
+                            </button>}
                         </div>
 
                         <table className="w-full text-left text-sm">
@@ -544,7 +538,7 @@ export default function AdminDashboard() {
                                     <th className="py-3">ID</th>
                                     <th className="py-3">Customer</th>
                                     <th className="py-3">Email</th>
-                                    <th className="py-3">Total</th>
+                                    <th className="py-3">Status</th><th className="py-3">Recorded total</th>
                                     <th className="py-3 text-right">Inspect</th>
                                 </tr>
                             </thead>
@@ -554,7 +548,7 @@ export default function AdminDashboard() {
                                         <td className="py-3">#{o.id}</td>
                                         <td className="py-3">{o.name || `${o.first_name || ''} ${o.last_name || ''}`}</td>
                                         <td className="py-3 text-slate-400">{o.email}</td>
-                                        <td className="py-3 font-semibold">${Number(o.total || 0).toFixed(2)}</td>
+                                        <td className="py-3 text-xs">{o.status?.replaceAll("_", " ")}</td><td className="py-3 font-semibold">{o.currency || "Unverified"} {Number(o.total || 0).toFixed(2)}</td>
                                         <td className="py-3 text-right">
                                             <button
                                                 onClick={() => viewOrderDetails(o.id)}
@@ -571,13 +565,13 @@ export default function AdminDashboard() {
                 )}
 
                 {/* TAB 4: USERS */}
-                {activeTab === 'users' && (
+                {activeTab === 'users' && user.is_administrator && (
                     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
                         <div className="flex justify-between items-center">
                             <h3 className="font-bold">Users Directory</h3>
                             <button
                                 onClick={() =>
-                                    setUserModal({ first_name: '', last_name: '', email: '', role_id: roles[0]?.id || 1 })
+                                    setUserModal({ first_name: '', last_name: '', email: '', role_id: roles.find(r => r.name === 'Customer')?.id || '', password: '', password_confirmation: '' })
                                 }
                                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold"
                             >
@@ -606,13 +600,14 @@ export default function AdminDashboard() {
                                         </td>
                                         <td className="py-3 text-right space-x-2">
                                             <button
+                                                disabled={u.is_administrator}
                                                 onClick={() =>
                                                     setUserModal({
                                                         id: u.id,
                                                         first_name: u.first_name,
                                                         last_name: u.last_name,
                                                         email: u.email,
-                                                        role_id: u.role?.id || 1,
+                                                        role_id: u.role?.id || "",
                                                     })
                                                 }
                                                 className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700"
@@ -620,7 +615,7 @@ export default function AdminDashboard() {
                                                 <Edit3 className="w-4 h-4" />
                                             </button>
                                             <button
-                                                onClick={() => deleteUser(u.id)}
+                                                disabled={u.is_administrator} onClick={() => deleteUser(u.id)}
                                                 className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400"
                                             >
                                                 <Trash2 className="w-4 h-4" />
@@ -634,7 +629,7 @@ export default function AdminDashboard() {
                 )}
 
                 {/* TAB 5: ROLES & PERMISSIONS */}
-                {activeTab === 'roles' && (
+                {activeTab === 'roles' && user.is_administrator && (
                     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
                         <div className="flex justify-between items-center">
                             <h3 className="font-bold">RBAC Roles & Permissions</h3>
@@ -653,6 +648,7 @@ export default function AdminDashboard() {
                                         <h4 className="font-bold">{r.name}</h4>
                                         <div className="space-x-1">
                                             <button
+                                                disabled={Boolean(r.system_key)}
                                                 onClick={() =>
                                                     setRoleModal({
                                                         id: r.id,
@@ -665,7 +661,7 @@ export default function AdminDashboard() {
                                                 <Edit3 className="w-3.5 h-3.5" />
                                             </button>
                                             <button
-                                                onClick={() => deleteRole(r.id)}
+                                                disabled={Boolean(r.system_key)} onClick={() => deleteRole(r.id)}
                                                 className="p-1.5 rounded bg-rose-500/10 text-rose-400"
                                             >
                                                 <Trash2 className="w-3.5 h-3.5" />
@@ -715,6 +711,10 @@ export default function AdminDashboard() {
                                 onChange={(e) => setProfileInfo({ ...profileInfo, email: e.target.value })}
                                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm"
                             />
+                            <input type="password" autoComplete="current-password" placeholder="Current password (required for email changes)"
+                                value={profileInfo.current_password}
+                                onChange={(e) => setProfileInfo({ ...profileInfo, current_password: e.target.value })}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm" />
                             <button className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-xs font-semibold">
                                 Save Changes
                             </button>
@@ -725,6 +725,10 @@ export default function AdminDashboard() {
                             className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4"
                         >
                             <h3 className="font-bold">Change Password (PUT /api/v1/user/password)</h3>
+                            <input required type="password" autoComplete="current-password" placeholder="Current Password"
+                                value={passwordForm.current_password}
+                                onChange={(e) => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm" />
                             <input
                                 type="password"
                                 placeholder="New Password"
@@ -735,8 +739,8 @@ export default function AdminDashboard() {
                             <input
                                 type="password"
                                 placeholder="Confirm Password"
-                                value={passwordForm.password_confirm}
-                                onChange={(e) => setPasswordForm({ ...passwordForm, password_confirm: e.target.value })}
+                                value={passwordForm.password_confirmation}
+                                onChange={(e) => setPasswordForm({ ...passwordForm, password_confirmation: e.target.value })}
                                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm"
                             />
                             <button className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-xs font-semibold">
@@ -836,12 +840,21 @@ export default function AdminDashboard() {
                             onChange={(e) => setUserModal({ ...userModal, email: e.target.value })}
                             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm"
                         />
-                        <select
+                        {!userModal.id && <>
+                            <input required type="password" minLength={12} autoComplete="new-password" placeholder="Password (12+ characters)"
+                                value={userModal.password} onChange={e => setUserModal({ ...userModal, password: e.target.value })}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm" />
+                            <input required type="password" minLength={12} autoComplete="new-password" placeholder="Confirm password"
+                                value={userModal.password_confirmation} onChange={e => setUserModal({ ...userModal, password_confirmation: e.target.value })}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm" />
+                        </>}
+                        <select required
                             value={userModal.role_id}
                             onChange={(e) => setUserModal({ ...userModal, role_id: Number(e.target.value) })}
                             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm"
                         >
-                            {roles.map((r) => (
+                            <option value="">Select role</option>
+                            {roles.filter(r => r.system_key !== 'admin').map((r) => (
                                 <option key={r.id} value={r.id}>
                                     {r.name}
                                 </option>
@@ -912,7 +925,7 @@ export default function AdminDashboard() {
                             </button>
                         </div>
                         <div className="divide-y divide-slate-800 text-sm">
-                            {(selectedOrder.order_items || []).map((item) => (
+                            {(selectedOrder.orderItems || []).map((item) => (
                                 <div key={item.id} className="py-2.5 flex justify-between">
                                     <span>
                                         {item.product_title} <strong className="text-slate-400">x{item.quantity}</strong>

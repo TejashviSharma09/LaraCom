@@ -12,5 +12,8 @@ class Product extends Model
 
     protected $fillable = ["title", "description", "image", "price"]; 
 
-    
+    protected function casts(): array
+    {
+        return ['price' => 'decimal:2'];
+    }
 }

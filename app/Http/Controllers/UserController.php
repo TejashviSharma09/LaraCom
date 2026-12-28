@@ -2,141 +2,143 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Auth\RevokeCredentials;
 use App\Http\Requests\UpdateInfoRequest;
 use App\Http\Requests\UpdatePasswordRequest;
+use App\Http\Requests\UserCreateRequest;
 use App\Http\Requests\UserUpdateRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-// use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
-use Symfony\Component\HttpFoundation\Response;
-use App\Http\Requests\UserCreateRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
-    public function index() {
-        \Gate::authorize("view", "users");
-        
-        // return User::all();
-        // return User::paginate(10);
-        // return User::with("role")->paginate();
+    public function index()
+    {
+        Gate::authorize('viewAny', User::class);
 
-        $user = User::paginate(10);
-        return UserResource::collection($user);
+        return UserResource::collection(User::with('role.permissions')->paginate(10));
     }
 
-    public function show($id) {
-        \Gate::authorize("view", "users");
+    public function show(User $user): UserResource
+    {
+        Gate::authorize('view', $user);
 
-        // return User::findOrFail($id);
-        $user = User::find($id); 
-        if( !$user ) return response()->json(["message" => "User not found"], RESPONSE::HTTP_NOT_FOUND);
-
-        return new UserResource($user);
+        return new UserResource($user->load('role'));
     }
 
-    public function store(UserCreateRequest $request) {
-        \Gate::authorize("edit", "users");
+    public function store(UserCreateRequest $request): JsonResponse
+    {
+        Gate::authorize('create', User::class);
+        $data = $request->safe()->only(['first_name', 'last_name', 'email', 'password', 'role_id']);
+        $data['password'] = Hash::make($data['password']);
+        $user = User::create($data);
+        event(new Registered($user));
 
-        // $request->validate([
-        //     "first_name" => "required|string|max:255",
-        //     "last_name" => "required|string|max:255",
-        //     "email" => "required|email|unique:users,email",
-        //     "password" => "required|string|min:8",
-        // ]);
-        // $user = User::create($request->all());
-
-        $user = User::create([
-            "first_name" => $request->input("first_name"),
-            "last_name" => $request->input("last_name"),
-            "email" => $request->input("email"),
-            "password" => $request->input("password") ? bcrypt($request->input("password")) : Hash::make("password"),
-            // "password" => Hash::make("password"),
-            "role_id" => $request->input("role_id")
-        ]);
-
-
-        // return response()->json(["message" => "User created successfully", "user" => $user], 201);
-        return response()->json(["user" => new UserResource($user)], Response::HTTP_CREATED);
+        return (new UserResource($user))->response()->setStatusCode(201);
     }
 
-    public function update(UserUpdateRequest $request, $id) {
-        \Gate::authorize("edit", "users");
+    public function update(UserUpdateRequest $request, User $user, RevokeCredentials $revoke): JsonResponse
+    {
+        Gate::authorize('update', $user);
 
-        $user = User::find($id); 
-        if( !$user ) return response()->json(["message" => "User not found"], RESPONSE::HTTP_NOT_FOUND);
+        DB::transaction(function () use ($request, $user, $revoke): void {
+            $user->fill($request->validated());
+            if ($user->isDirty('email') || $user->isDirty('role_id')) {
+                // Clear credentials and reset links against the previous email.
+                $revoke(User::findOrFail($user->getKey()));
+                $user->remember_token = Str::random(60);
+            }
+            if ($user->isDirty('email')) {
+                $user->email_verified_at = null;
+            }
+            $user->save();
+        });
 
-        // $request->validate([
-        //     "first_name" => "sometimes|required|string|max:255",
-        //     "last_name" => "sometimes|required|string|max:255",
-        //     // "email" => "sometimes|required|email|unique:users,email,$id",
-        //     "email" => [
-        //         "sometimes",
-        //         "required",
-        //         "email",
-        //         Rule::unique("users", "email")->ignore($id),
-        //     ],
-        // ]);
-        // $user->update($request->all());
-        
-        // $user->update([
-        //     "first_name" => $request->input("first_name"),
-        //     "last_name" => $request->input("last_name"),
-        //     "email" => $request->input("email")
-        // ]);
-        $user->update( $request->only( ["first_name", "last_name", "email", "role_id"] ) );
+        if ($user->wasChanged(['email', 'role_id']) && Auth::guard('web')->id() === $user->getKey()) {
+            $this->endSession($request);
+        }
 
+        if ($user->wasChanged('email')) {
+            $user->sendEmailVerificationNotification();
+        }
 
-        // return response()->json(["message" => "User updated successfully", "user" => $user], 202);
-        return response()->json(["user" => new UserResource($user)], Response::HTTP_ACCEPTED);
+        return (new UserResource($user))->response()->setStatusCode(202);
     }
 
-    public function destroy($id) {
-        \Gate::authorize("edit", "users");
+    public function destroy(User $user, RevokeCredentials $revoke)
+    {
+        Gate::authorize('delete', $user);
+        DB::transaction(function () use ($user, $revoke): void {
+            $revoke($user);
+            $user->delete();
+        });
 
-        // User::destroy($id);
-        // return response()->json(null,Response::HTTP_NO_CONTENT);
+        if (Auth::guard('web')->id() === $user->getKey()) {
+            $this->endSession(request());
+        }
 
-        $user = User::find($id); 
-        if( !$user ) return response()->json(["message" => "User not found"], Response::HTTP_NOT_FOUND);
-
-        $user->delete();
-
-        // return response()->json(["message" => "User deleted successfully"], 204);
-        return response()->json(null, Response::HTTP_NO_CONTENT);
+        return response()->noContent();
     }
 
-    public function userProfile() {
-        // return Auth::user();
-        $user = Auth::user(); 
-        
-        return (new UserResource($user))->additional([
-            "data" => [
-                "permissions" => $user->permissions(),
-            ]
-        ]);
+    public function userProfile(Request $request): UserResource
+    {
+        $user = $request->user();
+
+        return new UserResource($user->load('role.permissions'));
     }
 
-    public function updateInfo(UpdateInfoRequest $request) {
-        $user = Auth::user(); 
+    public function updateInfo(UpdateInfoRequest $request, RevokeCredentials $revoke): JsonResponse
+    {
+        $user = $request->user();
+        $data = $request->safe()->only(['first_name', 'last_name', 'email']);
+        $changingEmail = isset($data['email']) && $data['email'] !== $user->email;
 
-        $user->update(
-            $request->only("first_name", "last_name", "email")
-        );
+        DB::transaction(function () use ($user, $data, $changingEmail, $revoke): void {
+            if ($changingEmail) {
+                $revoke($user);
+                $user->email_verified_at = null;
+                $user->remember_token = Str::random(60);
+            }
+            $user->fill($data)->save();
+        });
 
-        return response()->json(new UserResource($user), Response::HTTP_ACCEPTED);
+        if ($changingEmail) {
+            $this->endSession($request);
+            $user->sendEmailVerificationNotification();
+
+            return response()->json(['message' => 'Email changed. Sign in and verify your new address.', 'reauthenticate' => true]);
+        }
+
+        return (new UserResource($user))->response()->setStatusCode(202);
     }
 
-    public function updatePassword(UpdatePasswordRequest $request) {
-        $user = Auth::user(); 
+    public function updatePassword(UpdatePasswordRequest $request, RevokeCredentials $revoke): JsonResponse
+    {
+        $user = $request->user();
+        DB::transaction(function () use ($user, $request, $revoke): void {
+            $user->forceFill([
+                'password' => Hash::make($request->validated('password')),
+                'remember_token' => Str::random(60),
+            ])->save();
+            $revoke($user);
+        });
+        $this->endSession($request);
 
-        $user->update([
-            "password" => $request->input("password") ? bcrypt($request->input("password")) : Hash::make("password")
-        ]);
+        return response()->json(['message' => 'Password changed. Sign in again.']);
+    }
 
-        return response()->json(new UserResource($user), Response::HTTP_ACCEPTED);
+    private function endSession(Request $request): void
+    {
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
     }
 }

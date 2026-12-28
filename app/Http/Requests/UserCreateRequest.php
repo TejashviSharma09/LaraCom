@@ -2,33 +2,34 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\ValidationRule;
+use App\Rules\PasswordByteLimit;
+use App\Models\User;
+use Illuminate\Validation\Rule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rules\Password;
 
 class UserCreateRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
+    protected function prepareForValidation(): void
     {
-        // return \Gate::allows("edit", "users");
-        return true;
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => \Illuminate\Support\Str::lower(trim($this->input('email')))]);
+        }
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
+    public function authorize(): bool
+    {
+        return $this->user()?->can('create', User::class) ?? false;
+    }
+
     public function rules(): array
     {
         return [
-            "first_name" => "required|string|max:255",
-            "last_name" => "required|string|max:255",
-            "email" => "required|email|unique:users,email",
-            "password" => "sometimes|required|string|min:8",
-            "role_id" => "required"
+            'first_name' => ['required', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'confirmed', new PasswordByteLimit, Password::min(12)],
+            'role_id' => ['required', 'integer', Rule::exists('roles', 'id')->where(fn ($q) => $q->whereNull('system_key')->orWhere('system_key', 'customer'))],
         ];
     }
 }

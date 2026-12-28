@@ -1,94 +1,63 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EmailVerificationController;
 use App\Http\Controllers\ImageController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RoleController;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\SocialAuthController;
 use App\Http\Controllers\UserController;
+use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 
-// Route::get('/user', function (Request $request) {
-//     return $request->user();
-// })->middleware('auth:sanctum');
+Route::prefix('v1')->name('api.v1.')->group(function (): void {
+    Route::apiResource('products', ProductController::class)->only(['index', 'show']);
+    Route::post('checkout/quote', [CheckoutController::class, 'quote'])->middleware('throttle:checkout');
 
+    // Temporary containment: old payment URLs cannot execute any payment operation.
+    foreach (['stripe/intent', 'paypal/create', 'paypal/capture', 'razorpay/order', 'razorpay/verify'] as $path) {
+        Route::post('payments/'.$path, [PaymentController::class, 'unavailable'])->middleware('throttle:checkout');
+    }
 
-// could have made UserController an api resource controller 
-Route::name('api.')->group(function () {
+    Route::middleware('web')->group(function (): void {
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login');
+        Route::post('register', [AuthController::class, 'register'])->middleware('throttle:register')->name('register');
+        Route::post('forgot-password', [PasswordResetController::class, 'send'])->middleware('throttle:password-reset');
+        Route::post('reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:password-reset');
 
-    // User routes for api/v1/users endpoint 
-    // Route::prefix('v1/users')->name('v1.users.')->group(function () {
-    //     Route::get("/", [UserController::class, "index"])
-    //     ->name("index");
-        
-    //     Route::get("/{id}", [UserController::class, "show"])
-    //     ->name("show");
-        
-    //     Route::post("/", [UserController::class, "store"])
-    //     ->name("store");
+        Route::get('auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])->middleware('throttle:oauth')->name('auth.social.redirect');
+        Route::get('auth/{provider}/callback', [SocialAuthController::class, 'callback'])->middleware('throttle:oauth')->name('auth.social.callback');
 
-    //     Route::put("/{id}", [UserController::class, "update"])
-    //     ->name("update");
+        Route::middleware(['auth:sanctum', AuthenticateSession::class])->group(function (): void {
+            Route::post('logout', [AuthController::class, 'logout'])->name('logout');
+            Route::get('user', [UserController::class, 'userProfile'])->name('user.profile');
+            Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:6,1');
 
-    //     Route::delete("/{id}", [UserController::class, "destroy"])
-    //     ->name("destroy");
-    // });
-    // Route::name("v1.")->group( function() {
-    Route::prefix("v1")->name("v1.")->group(function() {
+            Route::middleware('verified')->group(function (): void {
+                Route::put('user/info', [UserController::class, 'updateInfo'])->middleware('throttle:6,1')->name('user.update.info');
+                Route::put('user/password', [UserController::class, 'updatePassword'])->middleware('throttle:6,1')->name('user.update.password');
+                Route::get('user/orders', [OrderController::class, 'mine']);
+                Route::get('user/social-accounts', [SocialAuthController::class, 'index']);
+                Route::post('user/social-accounts/{provider}/link', [SocialAuthController::class, 'link'])->middleware('throttle:oauth');
+                Route::delete('user/social-accounts/{socialAccount}', [SocialAuthController::class, 'unlink'])->middleware('throttle:6,1');
 
-        Route::post("login", [AuthController::class, "login"])->name("login");
-        Route::post("register", [AuthController::class, "register"])->name("register");
+                Route::apiResource('products', ProductController::class)->except(['index', 'show']);
+                Route::post('upload', [ImageController::class, 'upload'])->middleware('throttle:10,1')->name('upload');
+                Route::apiResource('users', UserController::class);
+                Route::apiResource('roles', RoleController::class);
+                Route::apiResource('permissions', PermissionController::class)->only('index');
+                Route::get('chart', [DashboardController::class, 'chart'])->name('dashboard.chart');
 
-        Route::get('auth/{provider}/redirect', [AuthController::class, 'redirectToProvider']);
-        Route::get('auth/{provider}/callback', [AuthController::class, 'handleProviderCallback']);
-
-        Route::apiResource("products", ProductController::class)->only(["index", "show"]);
-        
-        Route::post("orders", [OrderController::class, "store"])->name("orders.store");
-
-        Route::get('auth/{provider}/redirect', [AuthController::class, 'redirectToProvider'])
-            ->name('auth.social.redirect');
-        Route::get('auth/{provider}/callback', [AuthController::class, 'handleProviderCallback'])
-            ->name('auth.social.callback');
-
-        Route::prefix('payments')->group(function () {
-            Route::post('stripe/intent', [PaymentController::class, 'createStripeIntent']);
-            Route::post('paypal/create', [PaymentController::class, 'createPaypalOrder']);
-            Route::post('paypal/capture', [PaymentController::class, 'capturePaypalOrder']);
-            Route::post('razorpay/order', [PaymentController::class, 'createRazorpayOrder']);
-            Route::post('razorpay/verify', [PaymentController::class, 'verifyRazorpaySignature']);
+                Route::get('orders/export-csv', [OrderController::class, 'exportCsv'])->name('export.csv');
+                Route::post('orders', [OrderController::class, 'store'])->middleware('throttle:checkout')->name('orders.store');
+                Route::apiResource('orders', OrderController::class)->only(['index', 'show']);
+            });
         });
-        
-        Route::middleware("auth:api")->group(function() {
-            // Route::apiResource("products", ProductController::class);
-            Route::apiResource("products", ProductController::class)->except(["index", "show"]);
-
-            Route::post("logout", [AuthController::class, "logout"])->name("logout");
-            
-            Route::get("user", [UserController::class, "userProfile"])->name("user.profile");
-            Route::put("user/info", [UserController::class, "updateInfo"])->name("user.update.info");
-            Route::put("user/password", [UserController::class, "updatePassword"])->name("user.update.password");
-            
-            Route::post("upload", [ImageController::class,"upload"])->name("upload");
-            
-            Route::apiResource("users", UserController::class);
-            Route::apiResource("roles", RoleController::class);
-
-            Route::get("chart", [DashboardController::class,"chart"])->name("dashboard.chart");
-
-            Route::get("orders/export-csv", [OrderController::class,"export_csv"])->name("export.csv");
-            Route::apiResource("orders", OrderController::class)->only("index", "show", "store");
-            
-            Route::apiResource("permissions", PermissionController::class)->only("index");
-
-        });
-    
     });
-
 });
-
-

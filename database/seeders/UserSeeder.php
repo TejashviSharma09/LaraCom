@@ -13,6 +13,8 @@ class UserSeeder extends Seeder
      */
     public function run(): void
     {
-        User::factory(20)->create();
+        if (app()->environment(['local', 'testing'])) {
+            User::factory(20)->create();
+        }
     }
 }

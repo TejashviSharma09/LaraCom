@@ -3,64 +3,46 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProductCreateRequest;
+use App\Http\Requests\ProductUpdateRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 class ProductController extends Controller
 {
-    public function index() {
-        // \Gate::authorize("view", "products");    // comment to allow public access 
-        return ProductResource::collection(Product::paginate());
+    public function index(): AnonymousResourceCollection
+    {
+        Gate::authorize('viewAny', Product::class);
+
+        return ProductResource::collection(Product::orderByDesc('id')->paginate(15));
     }
 
-    public function show($id) {
-        // \Gate::authorize("view", "products");    // comment to allow public access 
+    public function show(Product $product): ProductResource
+    {
+        Gate::authorize('view', $product);
 
-        $product = Product::find($id); 
-        if( !$product ) return response()->json("No product found with id: $id", Response::HTTP_NOT_FOUND);
-        
-        return response()->json(new ProductResource($product));
+        return new ProductResource($product);
     }
 
-    public function store(ProductCreateRequest $request) {
-        \Gate::authorize("edit", "products"); 
+    public function store(ProductCreateRequest $request): Response
+    {
+        return (new ProductResource(Product::create($request->validated())))->response()->setStatusCode(201);
+    }
 
-        // $file = $request->file("image");
-        // $name = Str::random(10);
-        // $url = Storage::putFileAs("images", $file, $name . "." . $file->extension()); 
+    public function update(ProductUpdateRequest $request, Product $product): ProductResource
+    {
+        $product->update($request->validated());
 
-        // $product = Product::create([
-        //     "title" => $request->input("title"),
-        //     "description" => $request->input("description"),
-        //     "image" => env("APP_URL")."/".$url,
-        //     "price" => $request->input("price"),
-        // ]);
+        return new ProductResource($product);
+    }
 
-        $product = Product::create(
-            $request->only("title","description", "image", "price")
-        );
+    public function destroy(Product $product): Response
+    {
+        Gate::authorize('delete', $product);
+        $product->delete();
 
-        return response()->json(new ProductResource($product), Response::HTTP_CREATED);
-    } 
-
-    public function update(Request $request, $id) {
-        \Gate::authorize("edit", "products");
-        $product = Product::find($id);
-        $product->update(
-            $request->only("title","description", "image", "price")
-        );
-
-        return response()->json(new ProductResource($product), Response::HTTP_ACCEPTED);
-    } 
-
-    public function destroy($id) {
-        \Gate::authorize("edit", "products");
-        Product::destroy($id);
-
-        return response()->json(null, Response::HTTP_NO_CONTENT); 
+        return response()->noContent();
     }
 }
