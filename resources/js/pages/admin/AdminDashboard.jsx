@@ -87,10 +87,12 @@ export default function AdminDashboard() {
         first_name: user?.first_name || '',
         last_name: user?.last_name || '',
         email: user?.email || '',
+        current_password: '',
     });
     const [passwordForm, setPasswordForm] = useState({
+        current_password: '',
         password: '',
-        password_confirm: '',
+        password_confirmation: '',
     });
 
     const notify = (msg, type = 'success') => {
@@ -224,7 +226,7 @@ export default function AdminDashboard() {
                 notify('User updated');
             } else {
                 await axios.post('/api/v1/users', userModal);
-                notify('User created (default password applied)');
+                notify('User created; verification email sent');
             }
             setUserModal(null);
             loadAllData();
@@ -277,8 +279,10 @@ export default function AdminDashboard() {
     const handleUpdateInfo = async (e) => {
         e.preventDefault();
         try {
-            await axios.put('/api/v1/user/info', profileInfo);
+            const { data } = await axios.put('/api/v1/user/info', profileInfo);
+            setProfileInfo(prev => ({ ...prev, current_password: '' }));
             await fetchUser();
+            if (data.reauthenticate) { window.location.assign('/login'); return; }
             notify('Profile information updated');
         } catch {
             notify('Failed to update profile info', 'error');
@@ -289,8 +293,9 @@ export default function AdminDashboard() {
         e.preventDefault();
         try {
             await axios.put('/api/v1/user/password', passwordForm);
-            setPasswordForm({ password: '', password_confirm: '' });
-            notify('Password updated');
+            setPasswordForm({ current_password: '', password: '', password_confirmation: '' });
+            await fetchUser();
+            window.location.assign('/login');
         } catch {
             notify('Failed to update password', 'error');
         }
@@ -376,7 +381,7 @@ export default function AdminDashboard() {
                         <span>View Storefront</span>
                     </Link>
                     <button
-                        onClick={logout}
+                        onClick={() => logout().catch(() => notify('Could not sign out', 'error'))}
                         className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition"
                     >
                         <LogOut className="w-4 h-4" />
@@ -577,7 +582,7 @@ export default function AdminDashboard() {
                             <h3 className="font-bold">Users Directory</h3>
                             <button
                                 onClick={() =>
-                                    setUserModal({ first_name: '', last_name: '', email: '', role_id: roles[0]?.id || 1 })
+                                    setUserModal({ first_name: '', last_name: '', email: '', role_id: roles.find(r => r.name === 'Customer')?.id || '', password: '', password_confirmation: '' })
                                 }
                                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold"
                             >
@@ -715,6 +720,10 @@ export default function AdminDashboard() {
                                 onChange={(e) => setProfileInfo({ ...profileInfo, email: e.target.value })}
                                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm"
                             />
+                            <input type="password" autoComplete="current-password" placeholder="Current password (required for email changes)"
+                                value={profileInfo.current_password}
+                                onChange={(e) => setProfileInfo({ ...profileInfo, current_password: e.target.value })}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm" />
                             <button className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-xs font-semibold">
                                 Save Changes
                             </button>
@@ -725,6 +734,10 @@ export default function AdminDashboard() {
                             className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4"
                         >
                             <h3 className="font-bold">Change Password (PUT /api/v1/user/password)</h3>
+                            <input required type="password" autoComplete="current-password" placeholder="Current Password"
+                                value={passwordForm.current_password}
+                                onChange={(e) => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm" />
                             <input
                                 type="password"
                                 placeholder="New Password"
@@ -735,8 +748,8 @@ export default function AdminDashboard() {
                             <input
                                 type="password"
                                 placeholder="Confirm Password"
-                                value={passwordForm.password_confirm}
-                                onChange={(e) => setPasswordForm({ ...passwordForm, password_confirm: e.target.value })}
+                                value={passwordForm.password_confirmation}
+                                onChange={(e) => setPasswordForm({ ...passwordForm, password_confirmation: e.target.value })}
                                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm"
                             />
                             <button className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-xs font-semibold">
@@ -836,11 +849,20 @@ export default function AdminDashboard() {
                             onChange={(e) => setUserModal({ ...userModal, email: e.target.value })}
                             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm"
                         />
-                        <select
+                        {!userModal.id && <>
+                            <input required type="password" minLength={12} autoComplete="new-password" placeholder="Password (12+ characters)"
+                                value={userModal.password} onChange={e => setUserModal({ ...userModal, password: e.target.value })}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm" />
+                            <input required type="password" minLength={12} autoComplete="new-password" placeholder="Confirm password"
+                                value={userModal.password_confirmation} onChange={e => setUserModal({ ...userModal, password_confirmation: e.target.value })}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm" />
+                        </>}
+                        <select required
                             value={userModal.role_id}
                             onChange={(e) => setUserModal({ ...userModal, role_id: Number(e.target.value) })}
                             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm"
                         >
+                            <option value="">Select role</option>
                             {roles.map((r) => (
                                 <option key={r.id} value={r.id}>
                                     {r.name}

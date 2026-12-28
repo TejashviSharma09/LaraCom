@@ -24,6 +24,8 @@ class RoleController extends Controller
     public function store(Request $request)
     {
         \Gate::authorize("edit", "roles");
+        $request->validate(['name' => ['required', 'string', 'max:255', 'unique:roles,name']]);
+        abort_if(in_array(strtolower(trim($request->input('name'))), ['admin', 'customer'], true), 422);
         $role = Role::create($request->only("name"));
 
         if( $permission_ids = $request->input("permissions") ) {
@@ -61,9 +63,10 @@ class RoleController extends Controller
 
         if( !$role ) return response()->json(["message" => "Role not found for id: $id"], Response::HTTP_NOT_FOUND);
 
-        $role->update(
-            $request->only("name")
-        );
+        abort_if(in_array(strtolower($role->name), ['admin', 'customer'], true), 403);
+        $request->validate(['name' => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('roles', 'name')->ignore($role)]]);
+        abort_if(in_array(strtolower(trim($request->input('name'))), ['admin', 'customer'], true), 422);
+        $role->update($request->only("name"));
         
         \DB::table("role_permission")->where("role_id", $role->id)->delete();
 
@@ -89,6 +92,7 @@ class RoleController extends Controller
 
         if( !$role ) return response()->json(["message" => "Role not found for id: $id"], Response::HTTP_NOT_FOUND);
 
+        abort_if(in_array(strtolower($role->name), ['admin', 'customer'], true), 403);
         \DB::table("role_permission")->where("role_id", $role->id)->delete();
         $role->delete();
 

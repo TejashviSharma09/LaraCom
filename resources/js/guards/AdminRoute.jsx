@@ -25,6 +25,10 @@ export default function AdminRoute({
         return <Navigate to="/login" state={{ from: location }} replace />;
     }
 
+    if (!user.email_verified_at) {
+        return <Navigate to="/verify-email" replace />;
+    }
+
     // Check role and optional specific permission
     const roleAuthorized = hasRole(allowedRoles);
     const permAuthorized = requiredPermission ? hasPermission(requiredPermission) : true;

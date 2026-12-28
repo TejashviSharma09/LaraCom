@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Middleware\TokenFromCookie;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -14,16 +13,19 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->api(prepend: [
-            TokenFromCookie::class,
-        ]);
+        // First-party API routes explicitly use the web middleware group.
+        $middleware->redirectGuestsTo('/login');
+        $middleware->trustHosts(
+            at: fn () => ['^'.preg_quote(parse_url(config('app.url'), PHP_URL_HOST) ?: 'localhost', '/').'$'],
+            subdomains: false
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e) {
             // if ($request->is('admin/*')) {
             //     return true;
             // }
-            return $request->expectsJson();
+            return $request->is('api/*') || $request->expectsJson();
 
             // return response([
             //     "error" => $e->getMessage()

@@ -4,6 +4,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import './bootstrap';
 
 import OAuthCallback from './pages/auth/OAuthCallback';
+import PasswordRecovery from './pages/auth/PasswordRecovery';
+import VerifyEmail from './pages/auth/VerifyEmail';
 
 import { AuthProvider } from './context/AuthContext';
 import AdminRoute from './guards/AdminRoute';
@@ -21,6 +23,9 @@ function App() {
                     <Route path="/" element={<Storefront />} />
                     <Route path="/checkout" element={<Checkout />} />
                     <Route path="/login" element={<Login />} />
+                    <Route path="/forgot-password" element={<PasswordRecovery />} />
+                    <Route path="/reset-password/:token" element={<PasswordRecovery />} />
+                    <Route path="/verify-email" element={<VerifyEmail />} />
 
                     <Route path="/oauth-callback" element={<OAuthCallback />} />
 
