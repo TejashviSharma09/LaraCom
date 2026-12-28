@@ -22,33 +22,32 @@ class UserController extends Controller
 {
     public function index()
     {
-        Gate::authorize('view', 'users');
+        Gate::authorize('viewAny', User::class);
 
-        return UserResource::collection(User::with('role')->paginate(10));
+        return UserResource::collection(User::with('role.permissions')->paginate(10));
     }
 
-    public function show($id): UserResource
+    public function show(User $user): UserResource
     {
-        Gate::authorize('view', 'users');
+        Gate::authorize('view', $user);
 
-        return new UserResource(User::findOrFail($id));
+        return new UserResource($user->load('role'));
     }
 
     public function store(UserCreateRequest $request): JsonResponse
     {
-        Gate::authorize('edit', 'users');
+        Gate::authorize('create', User::class);
         $data = $request->safe()->only(['first_name', 'last_name', 'email', 'password', 'role_id']);
         $data['password'] = Hash::make($data['password']);
         $user = User::create($data);
         event(new Registered($user));
 
-        return response()->json(['user' => new UserResource($user)], 201);
+        return (new UserResource($user))->response()->setStatusCode(201);
     }
 
-    public function update(UserUpdateRequest $request, $id, RevokeCredentials $revoke): JsonResponse
+    public function update(UserUpdateRequest $request, User $user, RevokeCredentials $revoke): JsonResponse
     {
-        Gate::authorize('edit', 'users');
-        $user = User::findOrFail($id);
+        Gate::authorize('update', $user);
 
         DB::transaction(function () use ($request, $user, $revoke): void {
             $user->fill($request->validated());
@@ -71,13 +70,12 @@ class UserController extends Controller
             $user->sendEmailVerificationNotification();
         }
 
-        return response()->json(['user' => new UserResource($user)], 202);
+        return (new UserResource($user))->response()->setStatusCode(202);
     }
 
-    public function destroy($id, RevokeCredentials $revoke)
+    public function destroy(User $user, RevokeCredentials $revoke)
     {
-        Gate::authorize('edit', 'users');
-        $user = User::findOrFail($id);
+        Gate::authorize('delete', $user);
         DB::transaction(function () use ($user, $revoke): void {
             $revoke($user);
             $user->delete();
@@ -94,9 +92,7 @@ class UserController extends Controller
     {
         $user = $request->user();
 
-        return (new UserResource($user->load('role')))->additional([
-            'data' => ['permissions' => $user->permissions()],
-        ]);
+        return new UserResource($user->load('role.permissions'));
     }
 
     public function updateInfo(UpdateInfoRequest $request, RevokeCredentials $revoke): JsonResponse
@@ -121,7 +117,7 @@ class UserController extends Controller
             return response()->json(['message' => 'Email changed. Sign in and verify your new address.', 'reauthenticate' => true]);
         }
 
-        return response()->json(new UserResource($user), 202);
+        return (new UserResource($user))->response()->setStatusCode(202);
     }
 
     public function updatePassword(UpdatePasswordRequest $request, RevokeCredentials $revoke): JsonResponse

@@ -8,6 +8,13 @@ use Illuminate\Validation\Rules\Password;
 
 class RegisterRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => \Illuminate\Support\Str::lower(trim($this->input('email')))]);
+        }
+    }
+
     public function authorize(): bool
     {
         return true;

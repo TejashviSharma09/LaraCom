@@ -71,7 +71,7 @@ export const AuthProvider = ({ children }) => {
 
     const hasPermission = (permissionName) => {
         if (!user) return false;
-        if (hasRole('Admin')) return true;
+        if (user.is_administrator) return true;
         const perms = user.permissions || user.role?.permissions || [];
         return perms.some(p => (typeof p === 'string' ? p === permissionName : p.name === permissionName));
     };

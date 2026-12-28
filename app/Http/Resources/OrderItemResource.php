@@ -17,7 +17,9 @@ class OrderItemResource extends JsonResource
         return [
             "id" => $this->id,
             "product_title" => $this->product_title,
-            "price" => (float) $this->price,
+            "price" => $this->price,
+            "product_id" => $this->product_id,
+            "unit_price_minor" => $this->unit_price_minor,
             "quantity" => (int) $this->quantity,
         ];
     }

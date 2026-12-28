@@ -21,7 +21,11 @@ class OrderResource extends JsonResource
             "last_name" => $this->last_name,
             "email" => $this->email,
             "total" => $this->total,
-            "orderItems" => OrderItemResource::collection($this->orderItems),
+            "total_minor" => $this->total_minor,
+            "status" => $this->status->value,
+            "currency" => $this->currency,
+            "shipping_address" => $this->shipping_address,
+            "orderItems" => OrderItemResource::collection($this->whenLoaded('orderItems')),
         ];
     }
 }

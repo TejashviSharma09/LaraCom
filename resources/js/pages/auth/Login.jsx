@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Lock, Mail, User, Loader2, ArrowLeft } from 'lucide-react';
@@ -10,7 +11,7 @@ export default function Login() {
 
     const [isRegister, setIsRegister] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
+    const [error, setError] = useState(new URLSearchParams(location.search).has('error') ? 'Social sign-in failed. For an existing email, sign in with your password and link the provider in Account settings.' : '');
 
     const [form, setForm] = useState({
         first_name: '',
@@ -33,6 +34,19 @@ export default function Login() {
             navigate(profile.email_verified_at ? from : '/verify-email', { replace: true });
         } catch (err) {
             setError(err.response?.data?.message || err.message || 'Authentication failed. Please check your credentials.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleSocialLogin = async provider => {
+        setError('');
+        setLoading(true);
+        try {
+            const { data } = await axios.get('/api/v1/auth/' + provider + '/redirect');
+            window.location.assign(data.redirect_url);
+        } catch (err) {
+            setError(err.response?.data?.message || 'Could not start social sign-in.');
         } finally {
             setLoading(false);
         }
@@ -140,7 +154,13 @@ export default function Login() {
                 {!isRegister && <Link to="/forgot-password" className="block text-center text-sm text-indigo-400">
                     Forgot password?
                 </Link>}
-                <p className="text-xs text-slate-400 text-center">Social sign-in is temporarily unavailable.</p>
+                <div className="grid grid-cols-2 gap-2">
+                    {[['google', 'Google'], ['github', 'GitHub'], ['facebook', 'Facebook'], ['linkedin-openid', 'LinkedIn']].map(([id, label]) =>
+                        <button key={id} type="button" disabled={loading} onClick={() => handleSocialLogin(id)}
+                            className="rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm disabled:opacity-50">{label}</button>
+                    )}
+                </div>
+                <p className="text-xs text-slate-400">If you already have an account, sign in first and link your provider from Account settings. Unverified provider emails cannot create accounts.</p>
 
                 <div className="text-center text-xs text-slate-400">
                     {isRegister ? 'Already have an account?' : "Don't have an account?"}{' '}

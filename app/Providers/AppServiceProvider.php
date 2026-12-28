@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Contracts\CartPricing;
 use App\Models\User;
+use App\Services\DatabaseCartPricing;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -17,7 +20,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(CartPricing::class, DatabaseCartPricing::class);
     }
 
     /**
@@ -40,31 +43,11 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(3)->by('reset-email:'.hash('sha256', Str::lower(is_string($request->input('email')) ? $request->input('email') : '')).'|'.$request->ip()),
         ]);
 
-        \Gate::before(function (?User $user, string $ability) {
-            if ($user?->role?->name === 'Admin') {
-                return true;
-            }
-            return null; // Fall through to specific Gate::define rules
-        });
-        
-        \Gate::define("view", function(?User $user, $arguments){
-            if (!$user) {
-                return false;
-            }
-            // return true;
+        RateLimiter::for('checkout', fn (Request $request) => Limit::perMinute(15)->by('checkout:'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('oauth', fn (Request $request) => Limit::perMinute(15)->by('oauth:'.$request->ip()));
 
-            // \Log::debug('Checking permission', [
-            //     'arguments' => $arguments,
-            //     'permission' => "view_{$arguments}",
-            //     'permissions' => $user->permissions()->all(),
-            //     'result' => $user->permissions()->contains("view_{$arguments}"),
-            // ]);
-            
-            return $user->hasAccess("view_{$arguments}") || $user->hasAccess("edit_{$arguments}");
-        });
-
-        \Gate::define("edit", function(User $user, $arguments){
-            return $user->hasAccess("edit_{$arguments}");
-        });
+        Gate::define('access-admin', fn (User $user): bool => $user->canAccessAdmin());
+        Gate::define('view-revenue', fn (User $user): bool => $user->hasAccess(\App\Enums\PermissionName::ViewOrders));
+        // Resource policies are discovered automatically under App\Policies.
     }
 }

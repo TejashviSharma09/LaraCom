@@ -5,10 +5,9 @@ import { ShieldAlert, Loader2 } from 'lucide-react';
 
 export default function AdminRoute({
     children,
-    allowedRoles = ['Admin', 'Editor', 'Shop Manager'],
     requiredPermission = null,
 }) {
-    const { user, loading, hasRole, hasPermission } = useAuth();
+    const { user, loading, hasPermission } = useAuth();
     const location = useLocation();
 
     if (loading) {
@@ -30,7 +29,7 @@ export default function AdminRoute({
     }
 
     // Check role and optional specific permission
-    const roleAuthorized = hasRole(allowedRoles);
+    const roleAuthorized = user.can_access_admin === true;
     const permAuthorized = requiredPermission ? hasPermission(requiredPermission) : true;
 
     if (!roleAuthorized || !permAuthorized) {

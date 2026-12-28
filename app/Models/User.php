@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\PermissionName;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Support\Collection;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,9 +31,6 @@ class User extends Authenticatable implements OAuthenticatable, MustVerifyEmail
         'email',
         'password',
         "role_id",
-        'provider_name',
-        'provider_id',
-        'avatar',
     ];
 
     // protected $guarded = ["id"];
@@ -63,11 +62,35 @@ class User extends Authenticatable implements OAuthenticatable, MustVerifyEmail
         return $this->belongsTo(Role::class);
     }
 
-    public function permissions() {
-        return $this->role?->permissions->pluck("name") ?? collect();
+    public function isAdministrator(): bool
+    {
+        return $this->role?->system_key === 'admin';
     }
-    
-    public function hasAccess($permission) {
-        return $this->permissions()->contains($permission);
+
+    public function permissions(): Collection
+    {
+        return $this->role?->permissions->pluck('name') ?? collect();
+    }
+
+    public function hasAccess(PermissionName $permission): bool
+    {
+        return $this->isAdministrator() || $this->permissions()->contains($permission->value);
+    }
+
+    public function canAccessAdmin(): bool
+    {
+        return $this->isAdministrator()
+            || $this->hasAccess(PermissionName::EditProducts)
+            || $this->hasAccess(PermissionName::ViewOrders);
+    }
+
+    public function socialAccounts(): HasMany
+    {
+        return $this->hasMany(SocialAccount::class);
+    }
+
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
     }
 }

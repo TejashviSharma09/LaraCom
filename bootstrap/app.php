@@ -4,6 +4,8 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use App\Exceptions\CheckoutConflict;
+use App\Exceptions\InvalidCart;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -21,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(fn (InvalidCart $e) => response()->json(['message' => $e->getMessage()], 422));
+        $exceptions->render(fn (CheckoutConflict $e) => response()->json(['message' => $e->getMessage()], 409));
         $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e) {
             // if ($request->is('admin/*')) {
             //     return true;

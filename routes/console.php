@@ -27,7 +27,7 @@ Artisan::command('laracom:create-admin {email}', function (): int {
         return 1;
     }
 
-    $role = \App\Models\Role::firstOrCreate(['name' => 'Admin']);
+    $role = \App\Models\Role::where('system_key', 'admin')->firstOrFail();
     $user = \App\Models\User::create([
         'email' => $validated['email'],
         'first_name' => $validated['first_name'],

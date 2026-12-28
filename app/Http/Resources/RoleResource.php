@@ -17,7 +17,8 @@ class RoleResource extends JsonResource
         return [
             "id" => $this->id,
             "name" => $this->name,
-            "permissions" => $this->permissions,
+            "system_key" => $this->system_key,
+            "permissions" => PermissionResource::collection($this->permissions),
         ];
     }
 }

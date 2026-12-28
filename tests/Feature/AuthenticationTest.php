@@ -42,7 +42,7 @@ class AuthenticationTest extends TestCase
 
     public function test_public_registration_rejects_role_injection(): void
     {
-        $admin = Role::firstOrCreate(['name' => 'Admin']);
+        $admin = Role::where('system_key', 'admin')->firstOrFail();
         $this->postJson('/api/v1/register', $this->registration(['role_id' => $admin->id]))
             ->assertUnprocessable()->assertJsonValidationErrors('role_id');
         $this->assertDatabaseMissing('users', ['email' => 'alice@example.test']);
@@ -184,9 +184,14 @@ class AuthenticationTest extends TestCase
         $this->postJson('/api/v1/roles', [])->assertForbidden();
     }
 
-    public function test_legacy_social_endpoints_are_disabled(): void
+    public function test_social_callback_requires_oauth_session_state(): void
     {
-        $this->getJson('/api/v1/auth/google/redirect')->assertStatus(503);
-        $this->getJson('/api/v1/auth/google/callback')->assertStatus(503);
+        $this->get('/api/v1/auth/google/callback')->assertRedirect('/login?error=oauth_failed');
+    }
+
+    public function test_legacy_cookie_and_bearer_are_not_browser_credentials(): void
+    {
+        $this->withCookie('jwt', 'legacy-value')->withHeader('Authorization', 'Bearer legacy-value')
+            ->getJson('/api/v1/user')->assertUnauthorized();
     }
 }

@@ -45,21 +45,15 @@ class AuthController extends Controller
     public function register(RegisterRequest $request): JsonResponse
     {
         // Do not fall back to an arbitrary role ID or the privileged Viewer role.
-        $roles = Role::where('name', 'Customer')->get();
-        abort_unless($roles->count() === 1 && ! $roles->first()->permissions()->exists(), 503, 'Registration unavailable.');
+        $role = Role::customer();
         $data = $request->safe()->only(['first_name', 'last_name', 'email', 'password']);
-        $data['role_id'] = $roles->first()->id;
+        $data['role_id'] = $role->id;
         $data['password'] = Hash::make($data['password']);
 
         $user = User::create($data);
         event(new Registered($user));
 
-        return response()->json(['user' => new UserResource($user)], 201);
+        return (new UserResource($user))->response()->setStatusCode(201);
     }
 
-    // Task 4 will replace these disabled endpoints with stateful social login.
-    public function socialUnavailable(): JsonResponse
-    {
-        return response()->json(['message' => 'Social sign-in is temporarily unavailable.'], 503);
-    }
 }

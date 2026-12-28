@@ -14,7 +14,7 @@ return new class extends Migration
             $table->rememberToken();
         });
 
-        if (! DB::table('roles')->where('name', 'Customer')->exists()) {
+        if (! DB::table('roles')->whereRaw('LOWER(TRIM(name)) = ?', ['customer'])->exists()) {
             DB::table('roles')->insert(['name' => 'Customer']);
         }
 

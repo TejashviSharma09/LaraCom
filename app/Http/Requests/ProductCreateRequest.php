@@ -2,30 +2,24 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\ValidationRule;
+use App\Models\Product;
+use App\Rules\ProductImageReference;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ProductCreateRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('create', Product::class) ?? false;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
         return [
-            "title" => "required",
-            "image" => "required",
-            "price" => "required|numeric",
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['required', 'string', 'max:10000'],
+            'image' => ['required', 'string', 'max:255', new ProductImageReference],
+            'price' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999.99'],
         ];
     }
 }

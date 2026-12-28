@@ -7,6 +7,13 @@ use Illuminate\Validation\Rule;
 
 class UpdateInfoRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => \Illuminate\Support\Str::lower(trim($this->input('email')))]);
+        }
+    }
+
     public function authorize(): bool
     {
         return $this->user() !== null;
