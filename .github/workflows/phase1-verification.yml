@@ -1,0 +1,112 @@
+name: Phase 1 verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, mysql]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-only
+          MYSQL_DATABASE: laracom_test
+          MYSQL_USER: laracom
+          MYSQL_PASSWORD: ci-db-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, curl, pdo_sqlite, pdo_mysql, gd, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked PHP dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate
+      - name: Run all PHP tests
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: ${{ matrix.database }}
+          DB_DATABASE: ${{ matrix.database == 'mysql' && 'laracom_test' || ':memory:' }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports[3306] }}
+          DB_USERNAME: laracom
+          DB_PASSWORD: ci-db-only
+          DB_URL: ''
+          DB_FOREIGN_KEYS: 'true'
+        run: php artisan test
+      - name: Live session and CSRF smoke test
+        if: matrix.database == 'sqlite'
+        env:
+          APP_ENV: local
+          APP_DEBUG: 'false'
+          APP_URL: http://127.0.0.1:8765
+          DB_CONNECTION: sqlite
+          SESSION_DRIVER: database
+          SESSION_SECURE_COOKIE: 'false'
+          SESSION_DOMAIN: 'null'
+          CACHE_STORE: array
+          MAIL_MAILER: array
+          QUEUE_CONNECTION: sync
+        run: |
+          set -euo pipefail
+          export DB_DATABASE="$RUNNER_TEMP/laracom-phase1.sqlite"
+          touch "$DB_DATABASE"
+          php artisan migrate --force
+          php artisan tinker --execute='\App\Models\User::factory()->create(["email" => "phase1-smoke@example.test", "password" => \Illuminate\Support\Facades\Hash::make("CI-only-Phase1!482"), "role_id" => \App\Models\Role::customer()->id]);'
+          php artisan serve --host=127.0.0.1 --port=8765 > "$RUNNER_TEMP/laracom-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:8765/up > /dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          python3 scripts/phase1-http-smoke.py
+      - name: Audit locked PHP dependencies
+        if: ${{ always() }}
+        run: composer audit --locked --no-interaction
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Audit locked JavaScript dependencies
+        if: ${{ always() }}
+        run: npm audit --audit-level=high
