@@ -13,7 +13,7 @@ use App\Models\ProductVariant;
 
 final class DatabaseCartPricing implements CartPricing
 {
-    public function quote(array $items, bool $lockProducts=false): CartQuote
+    public function quote(array $items, bool $lockProducts=false, bool $publishedOnly=false): CartQuote
     {
         if (count($items)<1 || count($items)>50 || config('checkout.currency')!=='USD') { throw new InvalidCart('Invalid cart.'); }
         $productIds=[];$variantIds=[];
@@ -25,6 +25,7 @@ final class DatabaseCartPricing implements CartPricing
         $mapped=ProductVariant::query()->whereIn('id',$variantIds)->pluck('product_id','id');
         $ids=array_unique(array_merge($productIds,$mapped->values()->all()));
         $products=Product::query()->visible()->whereIn('id',$ids)->orderBy('id');
+        if ($publishedOnly) { $products->where('status','published'); }
         if ($lockProducts) { $products->lockForUpdate(); }
         $products=$products->get(['id','title','price','status'])->keyBy('id');
         $variants=ProductVariant::query()->whereIn('product_id',$ids)->orderBy('id');

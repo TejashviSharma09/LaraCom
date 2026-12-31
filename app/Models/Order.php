@@ -14,12 +14,12 @@ class Order extends Model
     use HasFactory;
 
     protected $fillable = ['first_name', 'last_name', 'email', 'shipping_address', 'user_id', 'status', 'currency',
-        'total_minor', 'checkout_key', 'checkout_fingerprint'];
+        'total_minor', 'checkout_key', 'checkout_fingerprint', 'checkout_expires_at'];
     protected $hidden = ['checkout_fingerprint', 'checkout_key'];
 
     protected function casts(): array
     {
-        return ['status' => OrderStatus::class, 'total_minor' => 'integer'];
+        return ['status' => OrderStatus::class, 'total_minor' => 'integer', 'checkout_expires_at' => 'immutable_datetime'];
     }
 
     public function user(): BelongsTo
@@ -30,6 +30,16 @@ class Order extends Model
     public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class)->orderBy('id');
+    }
+
+    public function paymentAttempt(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(PaymentAttempt::class);
+    }
+
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class);
     }
 
     public function getTotalAttribute(): string

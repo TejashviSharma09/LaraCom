@@ -91,6 +91,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 Route::get('chart', [DashboardController::class, 'chart'])->name('dashboard.chart');
 
                 Route::get('orders/export-csv', [OrderController::class, 'exportCsv'])->name('export.csv');
+                Route::post('checkout/orders', [\App\Http\Controllers\AtomicCheckoutController::class, 'store'])->middleware('throttle:checkout')->name('checkout.orders');
                 Route::post('orders', [OrderController::class, 'store'])->middleware('throttle:checkout')->name('orders.store');
                 Route::apiResource('orders', OrderController::class)->only(['index', 'show']);
             });

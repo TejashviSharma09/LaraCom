@@ -76,6 +76,18 @@ jobs:
         run: |
           php artisan migrate --force
           php scripts/phase2-inventory-concurrency.php --confirm-disposable
+      - name: Real MySQL checkout contention rehearsal
+        if: matrix.database == 'mysql'
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: mysql
+          DB_DATABASE: laracom_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports[3306] }}
+          DB_USERNAME: laracom
+          DB_PASSWORD: ci-db-only
+          DB_URL: ''
+        run: php scripts/phase3-checkout-concurrency.php --confirm-disposable
       - name: Live session and CSRF smoke test
         if: matrix.database == 'sqlite'
         env:

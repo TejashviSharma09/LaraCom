@@ -2,6 +2,7 @@
 namespace App\Actions\Inventory;
 
 use App\Enums\OrderStatus;
+use Carbon\CarbonInterface;
 use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Models\Reservation;
@@ -13,9 +14,9 @@ final class ReservationService
 {
     public function __construct(private ApplyInventoryMovement $ledger) {}
     // Internal primitive only: no public reservation/expiry/payment route exists.
-    public function hold(Order $order, int $variantId, int $quantity): Reservation
+    public function hold(Order $order, int $variantId, int $quantity, ?CarbonInterface $expiresAt = null): Reservation
     {
-        return DB::transaction(function () use ($order,$variantId,$quantity) {
+        return DB::transaction(function () use ($order,$variantId,$quantity,$expiresAt) {
             $order=Order::query()->lockForUpdate()->findOrFail($order->id);
             if ($order->status!==OrderStatus::PendingPayment || $quantity<1 || $quantity>20
                 || (int)$order->orderItems()->where('variant_id',$variantId)->sum('quantity')!==$quantity) {
@@ -32,7 +33,7 @@ final class ReservationService
                 return $reservation;
             }
             $this->ledger->apply($inventory,(string)Str::uuid(),null,0,$quantity,'reservation','order:'.$order->id);
-            return Reservation::create(['order_id'=>$order->id,'variant_id'=>$variantId,'quantity'=>$quantity,'status'=>'held','expires_at'=>now()->addMinutes(15)]);
+            return Reservation::create(['order_id'=>$order->id,'variant_id'=>$variantId,'quantity'=>$quantity,'status'=>'held','expires_at'=>$expiresAt ?? now()->addMinutes(15)]);
         },3);
     }
     public function release(Reservation $reservation, bool $expired=false): Reservation
