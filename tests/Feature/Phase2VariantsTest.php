@@ -34,7 +34,9 @@ class Phase2VariantsTest extends TestCase
         $this->postJson($route,['sku'=>'RED','price_minor'=>1234,'option_ids'=>[$option,$other]])->assertUnprocessable();
         $this->postJson($route,['sku'=>'RED','price_minor'=>1234,'option_ids'=>[$option]])->assertCreated();
         $this->postJson($route,['sku'=>'RED-2','price_minor'=>1234,'option_ids'=>[$option]])->assertUnprocessable();
+        $this->putJson('/api/v1/catalog/products/'.$product->id.'/translations/fr',['name'=>'Rouge'])->assertCreated();
         $this->putJson('/api/v1/catalog/products/'.$product->id.'/translations/fr',['name'=>'Rouge'])->assertOk();
+        $this->assertDatabaseCount('product_translations',1);
         $this->getJson('/api/v1/products/'.$product->id.'?locale=fr')->assertOk()->assertJsonPath('data.title','Rouge');
         $this->getJson('/api/v1/products/'.$product->id.'?locale=hi')->assertOk()->assertJsonPath('data.title',$product->title);
     }

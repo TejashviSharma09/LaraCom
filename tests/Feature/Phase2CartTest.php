@@ -41,6 +41,9 @@ class Phase2CartTest extends TestCase
         $other=User::factory()->create();$other->markEmailAsVerified();
         $data=['line1'=>'Test','city'=>'City','region'=>'CA','postal_code'=>'12345','country'=>'US'];
         $id=$this->actingAs($other,'web')->postJson('/api/v1/addresses',$data)->assertCreated()->json('id');
+        $this->assertDatabaseHas('addresses',['id'=>$id,'user_id'=>$other->id]);
+        // In-process feature requests reuse resolved guards; simulate a fresh client identity.
+        $this->app['auth']->forgetGuards();
         $this->actingAs($user,'web')->putJson('/api/v1/addresses/'.$id,$data)->assertNotFound();
         $order=['items'=>[['variant_id'=>$variant->id,'quantity'=>2]],'checkout_key'=>(string)Str::uuid(),'first_name'=>'A','last_name'=>'B','address_id'=>$id];
         $this->postJson('/api/v1/orders',$order)->assertNotFound();

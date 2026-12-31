@@ -1,4 +1,4 @@
-FROM php:8.5-cli
+FROM php:8.4-cli
 
 RUN apt-get update && apt-get install -y \
     git \
@@ -22,7 +22,8 @@ COPY composer.json composer.lock ./
 RUN composer install \
     --no-interaction \
     --prefer-dist \
-    --no-scripts
+    --no-scripts \
+    && composer check-platform-reqs
 
 COPY . .
 

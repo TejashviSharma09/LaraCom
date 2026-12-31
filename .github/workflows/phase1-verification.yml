@@ -39,13 +39,14 @@ jobs:
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
-          extensions: mbstring, dom, curl, pdo_sqlite, pdo_mysql, gd, zip
+          php-version: '8.4'
+          extensions: mbstring, dom, curl, pdo_sqlite, pdo_mysql, gd, zip, sodium, xml, xmlwriter
           tools: composer:v2
           coverage: none
       - name: Install locked PHP dependencies
         run: |
-          composer validate --no-check-publish
+          composer validate --strict
+          composer check-platform-reqs --lock
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env
           php artisan key:generate
