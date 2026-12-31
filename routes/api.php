@@ -27,6 +27,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::get('attributes', [VariantCatalogController::class, 'attributes']);
     Route::get('brands', [CatalogTaxonomyController::class, 'brands']);
     Route::get('categories', [CatalogTaxonomyController::class, 'categories']);
+    Route::post('webhooks/payments/{gateway}', [\App\Http\Controllers\PaymentWebhookController::class, 'receive'])->middleware('throttle:120,1');
     Route::post('checkout/quote', [CheckoutController::class, 'quote'])->middleware('throttle:checkout');
 
     // Temporary containment: old payment URLs cannot execute any payment operation.
@@ -92,6 +93,12 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
                 Route::get('orders/export-csv', [OrderController::class, 'exportCsv'])->name('export.csv');
                 Route::post('checkout/orders', [\App\Http\Controllers\AtomicCheckoutController::class, 'store'])->middleware('throttle:checkout')->name('checkout.orders');
+                Route::post('checkout/orders/{order}/payment', [\App\Http\Controllers\SandboxPaymentController::class, 'initialize'])->whereNumber('order')->middleware('throttle:checkout');
+                Route::post('checkout/orders/{order}/paypal/capture', [\App\Http\Controllers\SandboxPaymentController::class, 'capture'])->whereNumber('order')->middleware('throttle:checkout');
+                Route::get('checkout/orders/{order}/payment', [\App\Http\Controllers\CommerceOperationsController::class, 'status'])->whereNumber('order')->middleware('throttle:checkout');
+                Route::post('checkout/orders/{order}/cancel', [\App\Http\Controllers\CommerceOperationsController::class, 'cancel'])->whereNumber('order')->middleware('throttle:checkout');
+                Route::post('staff/orders/{order}/refunds', [\App\Http\Controllers\CommerceOperationsController::class, 'refund'])->whereNumber('order')->middleware('throttle:checkout');
+                Route::post('staff/orders/{order}/fulfill', [\App\Http\Controllers\CommerceOperationsController::class, 'fulfill'])->whereNumber('order')->middleware('throttle:checkout');
                 Route::post('orders', [OrderController::class, 'store'])->middleware('throttle:checkout')->name('orders.store');
                 Route::apiResource('orders', OrderController::class)->only(['index', 'show']);
             });

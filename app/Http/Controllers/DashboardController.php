@@ -16,6 +16,7 @@ class DashboardController extends Controller
 
         $rows = Order::query()
             ->where('status', OrderStatus::Paid->value)
+            ->whereDoesntHave('paymentAttempt',fn($q)=>$q->where('environment','sandbox'))
             ->where('currency', config('checkout.currency'))
             ->whereNotNull('total_minor')
             ->selectRaw('DATE(created_at) AS order_date, SUM(total_minor) AS gross_minor')

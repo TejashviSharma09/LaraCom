@@ -4,6 +4,9 @@ use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
+Schedule::command('laracom:reconcile-payments')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('laracom:consume-commerce-outbox')->everyMinute()->withoutOverlapping();
+Schedule::command('laracom:process-payment-events')->everyMinute()->withoutOverlapping();
 Schedule::command('laracom:expire-checkouts')->everyMinute()->withoutOverlapping();
 
 Artisan::command('inspire', function () {

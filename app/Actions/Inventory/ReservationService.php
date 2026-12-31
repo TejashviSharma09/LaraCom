@@ -36,15 +36,15 @@ final class ReservationService
             return Reservation::create(['order_id'=>$order->id,'variant_id'=>$variantId,'quantity'=>$quantity,'status'=>'held','expires_at'=>$expiresAt ?? now()->addMinutes(15)]);
         },3);
     }
-    public function release(Reservation $reservation, bool $expired=false): Reservation
+    public function release(Reservation $reservation, bool $expired=false, bool $reviewRefund=false): Reservation
     {
-        return DB::transaction(function () use ($reservation,$expired) {
+        return DB::transaction(function () use ($reservation,$expired,$reviewRefund) {
             $order=Order::query()->lockForUpdate()->findOrFail($reservation->order_id);
             $variant=ProductVariant::query()->lockForUpdate()->findOrFail($reservation->variant_id);
             $inventory=$variant->inventory()->lockForUpdate()->firstOrFail();
             $reservation=Reservation::query()->lockForUpdate()->findOrFail($reservation->id);
             if (in_array($reservation->status,['released','expired'],true)) { return $reservation; }
-            if ($order->status!==OrderStatus::PendingPayment || $reservation->status!=='held' || ($expired && !$reservation->expires_at->isPast())) {
+            if (($order->status!==OrderStatus::PendingPayment && !($reviewRefund && $order->status===OrderStatus::PaymentReview)) || $reservation->status!=='held' || ($expired && !$reservation->expires_at->isPast())) {
                 throw ValidationException::withMessages(['reservation'=>'Invalid release transition.']);
             }
             $this->ledger->apply($inventory,(string)Str::uuid(),null,0,-$reservation->quantity,$expired?'expired':'release','order:'.$order->id);
@@ -52,5 +52,19 @@ final class ReservationService
             return $reservation;
         },3);
     }
-    // Consumption is deliberately NOT exposed until verified payment finalization in Phase 3.
+    // Internal only. Caller holds order and payment locks in the finalization transaction.
+    public function consume(Reservation $hold): void
+    {
+        DB::transaction(function () use ($hold): void {
+            $order=Order::query()->lockForUpdate()->findOrFail($hold->order_id);
+            $variant=ProductVariant::query()->lockForUpdate()->findOrFail($hold->variant_id);
+            $inventory=$variant->inventory()->lockForUpdate()->firstOrFail();
+            $row=Reservation::query()->lockForUpdate()->findOrFail($hold->id);
+            if ($order->status!==OrderStatus::PendingPayment || $row->status!=='held' || $row->expires_at->isPast()) {
+                throw new \LogicException('Cannot consume an invalid reservation.');
+            }
+            $this->ledger->apply($inventory,(string)Str::uuid(),null,-$row->quantity,-$row->quantity,'sale','order:'.$order->id);
+            $row->update(['status'=>'consumed']);
+        },3);
+    }
 }

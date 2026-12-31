@@ -8,6 +8,8 @@ enum PermissionName: string
     case EditProducts = 'edit_products';
     case AdjustInventory = 'adjust_inventory';
     case ViewOrders = 'view_orders';
+    case ManageRefunds = 'manage_refunds';
+    case ManageFulfillment = 'manage_fulfillment';
     case ExportOrders = 'export_orders';
 
     public static function values(): array
