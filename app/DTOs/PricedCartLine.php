@@ -9,6 +9,8 @@ final readonly class PricedCartLine
         public string $title,
         public int $unitPriceMinor,
         public int $quantity,
+        public ?int $variantId = null,
+        public ?string $sku = null,
     ) {}
 
     public function totalMinor(): int
@@ -23,6 +25,8 @@ final readonly class PricedCartLine
             'title' => $this->title,
             'unit_price_minor' => $this->unitPriceMinor,
             'quantity' => $this->quantity,
+            'variant_id' => $this->variantId,
+            'sku' => $this->sku,
             'total_minor' => $this->totalMinor(),
         ];
     }

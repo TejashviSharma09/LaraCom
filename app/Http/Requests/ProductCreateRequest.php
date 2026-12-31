@@ -16,6 +16,9 @@ class ProductCreateRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'brand_id' => ['nullable', 'integer', 'min:1'],
+            'category_ids' => ['sometimes', 'array', 'list', 'max:20'],
+            'category_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:10000'],
             'image' => ['required', 'string', 'max:255', new ProductImageReference],

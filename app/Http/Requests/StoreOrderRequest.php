@@ -17,7 +17,8 @@ class StoreOrderRequest extends CheckoutQuoteRequest
             'checkout_key' => ['required', 'uuid'],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
-            'shipping_address' => ['required', 'string', 'max:500'],
+            'shipping_address' => ['required_without:address_id', 'prohibits:address_id', 'string', 'max:500'],
+            'address_id' => ['required_without:shipping_address', 'prohibits:shipping_address', 'integer', 'min:1'],
             'email' => ['prohibited'],
             'payment_id' => ['prohibited'],
         ];

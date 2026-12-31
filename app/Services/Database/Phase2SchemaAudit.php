@@ -39,9 +39,9 @@ final class Phase2SchemaAudit
 
         $inventory = [];
         foreach (['migrations', 'users', 'roles', 'permissions', 'role_permission', 'social_accounts',
-            'products', 'orders', 'order_items', 'product_variants'] as $table) {
+            'products', 'orders', 'order_items', 'product_variants', 'brands', 'categories', 'category_product', 'attributes', 'attribute_options', 'variant_options', 'product_media', 'product_translations', 'category_translations', 'inventories', 'inventory_movements', 'reservations', 'carts', 'cart_items', 'addresses', 'coupons'] as $table) {
             if (! $schema->hasTable($table)) {
-                if ($table === 'product_variants') {
+                if (! in_array($table, ['migrations','users','roles','permissions','role_permission','social_accounts','products','orders','order_items'], true)) {
                     continue;
                 }
                 throw new RuntimeException('Baseline table is missing: '.$table);
@@ -83,8 +83,10 @@ final class Phase2SchemaAudit
             throw new RuntimeException('Existing product_variants table lacks the planned sku column.');
         }
 
-        $db->table('products')->select(['id', 'price'])->chunkById(500, function ($rows) use ($db, $hasVariants, &$invalidPrices, &$collisions, $mappingHash): void {
+        $hasFullVariantSchema = $hasVariants && $schema->hasColumns('product_variants', ['product_id','fingerprint','price_minor','currency']);
+        $db->table('products')->select(['id', 'price'])->chunkById(500, function ($rows) use ($db, $hasVariants, $hasFullVariantSchema, &$invalidPrices, &$collisions, $mappingHash): void {
             $skus = [];
+            $expected = [];
             foreach ($rows as $row) {
                 $sku = self::defaultSku((int) $row->id);
                 $skus[] = strtolower($sku);
@@ -94,11 +96,19 @@ final class Phase2SchemaAudit
                     $invalidPrices++;
                     $minor = null;
                 }
+                $expected[strtolower($sku)] = [$sku, (int)$row->id, $minor];
                 hash_update($mappingHash, json_encode([(string) $row->id, $sku, $minor], JSON_THROW_ON_ERROR)."\n");
             }
             if ($hasVariants) {
-                // Existing reserved SKUs require explicit reconciliation, even if the owner matches.
-                $collisions += $db->table('product_variants')->whereIn($db->raw('LOWER(sku)'), $skus)->count();
+                $matches = $db->table('product_variants')->whereIn($db->raw('LOWER(sku)'), $skus)->get();
+                foreach ($matches as $match) {
+                    [$sku,$id,$minor] = $expected[strtolower($match->sku)];
+                    if (! $hasFullVariantSchema || $match->sku !== $sku || (int)$match->product_id !== $id
+                        || $match->fingerprint !== \App\Actions\Catalog\DefaultVariant::fingerprint()
+                        || $minor === null || (int)$match->price_minor !== $minor || $match->currency !== 'USD') {
+                        $collisions++;
+                    }
+                }
             }
         });
 

@@ -52,7 +52,7 @@ class Phase2SchemaAuditTest extends TestCase
         $this->assertDatabaseHas('order_items', ['order_id' => $legacyId, 'product_id' => null, 'unit_price_minor' => null]);
         $this->assertDatabaseHas('orders', ['status' => 'pending_payment', 'total_minor' => 5997]);
         $this->assertStringNotContainsString($user->email, json_encode($after));
-        $this->assertFalse(DB::getSchemaBuilder()->hasTable('product_variants'));
+        $this->assertDatabaseCount('product_variants', 0);
     }
 
     public function test_blockers_are_reported_without_repairing_records(): void

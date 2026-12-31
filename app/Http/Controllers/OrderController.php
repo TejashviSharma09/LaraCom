@@ -43,7 +43,11 @@ class OrderController extends Controller
 
     public function store(StoreOrderRequest $request, CreatePendingOrder $create): Response
     {
-        $order = $create($request->user(), PendingOrderData::fromArray($request->validated()));
+        $data = $request->validated();
+        if (isset($data['address_id'])) {
+            $data['shipping_address'] = $request->user()->addresses()->findOrFail($data['address_id'])->snapshot();
+        }
+        $order = $create($request->user(), PendingOrderData::fromArray($data));
 
         return (new OrderResource($order))->response()->setStatusCode($order->wasRecentlyCreated ? 201 : 200);
     }

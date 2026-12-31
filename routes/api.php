@@ -1,6 +1,12 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CatalogTaxonomyController;
+use App\Http\Controllers\VariantCatalogController;
+use App\Http\Controllers\InventoryController;
+use App\Http\Controllers\CartController;
+use App\Http\Controllers\AddressController;
+use App\Http\Controllers\CouponController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmailVerificationController;
@@ -18,6 +24,9 @@ use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::apiResource('products', ProductController::class)->only(['index', 'show']);
+    Route::get('attributes', [VariantCatalogController::class, 'attributes']);
+    Route::get('brands', [CatalogTaxonomyController::class, 'brands']);
+    Route::get('categories', [CatalogTaxonomyController::class, 'categories']);
     Route::post('checkout/quote', [CheckoutController::class, 'quote'])->middleware('throttle:checkout');
 
     // Temporary containment: old payment URLs cannot execute any payment operation.
@@ -26,6 +35,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     }
 
     Route::middleware('web')->group(function (): void {
+        Route::get('cart', [CartController::class, 'show']);
+        Route::post('cart/merge', [CartController::class, 'merge'])->middleware('throttle:checkout');
+        Route::put('cart/items/{variant}', [CartController::class, 'put'])->whereNumber('variant')->middleware('throttle:checkout');
+        Route::delete('cart/items/{variant}', [CartController::class, 'remove'])->whereNumber('variant')->middleware('throttle:checkout');
+        Route::post('cart/quote', [CartController::class, 'quote'])->middleware('throttle:checkout');
         Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login');
         Route::post('register', [AuthController::class, 'register'])->middleware('throttle:register')->name('register');
         Route::post('forgot-password', [PasswordResetController::class, 'send'])->middleware('throttle:password-reset');
@@ -47,6 +61,28 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 Route::post('user/social-accounts/{provider}/link', [SocialAuthController::class, 'link'])->middleware('throttle:oauth');
                 Route::delete('user/social-accounts/{socialAccount}', [SocialAuthController::class, 'unlink'])->middleware('throttle:6,1');
 
+                Route::get('catalog/staff/products', [ProductController::class, 'staff'])->name('catalog.staff');
+                Route::patch('catalog/products/{product}/status', [ProductController::class, 'transition'])->name('catalog.transition');
+                Route::apiResource('addresses', AddressController::class)->except(['show']);
+                Route::get('coupons', [CouponController::class, 'index']);
+                Route::post('coupons', [CouponController::class, 'store']);
+                Route::delete('coupons/{coupon}', [CouponController::class, 'archive']);
+                Route::get('catalog/inventory/{variant}', [InventoryController::class, 'show']);
+                Route::post('catalog/inventory/{variant}/adjust', [InventoryController::class, 'adjust'])->middleware('throttle:checkout');
+                Route::post('attributes', [VariantCatalogController::class, 'storeAttribute']);
+                Route::post('attributes/{attribute}/options', [VariantCatalogController::class, 'storeOption']);
+                Route::post('catalog/products/{product}/variants', [VariantCatalogController::class, 'storeVariant']);
+                Route::patch('catalog/products/{product}/variants/{variant}', [VariantCatalogController::class, 'updateVariant']);
+                Route::put('catalog/products/{product}/translations/{locale}', [VariantCatalogController::class, 'translation']);
+                Route::put('categories/{category}/translations/{locale}', [VariantCatalogController::class, 'categoryTranslation']);
+                Route::post('catalog/products/{product}/media', [VariantCatalogController::class, 'uploadMedia']);
+                Route::delete('catalog/products/{product}/media/{media}', [VariantCatalogController::class, 'deleteMedia']);
+                Route::post('brands', [CatalogTaxonomyController::class, 'storeBrand']);
+                Route::put('brands/{brand}', [CatalogTaxonomyController::class, 'updateBrand']);
+                Route::delete('brands/{brand}', [CatalogTaxonomyController::class, 'archiveBrand']);
+                Route::post('categories', [CatalogTaxonomyController::class, 'storeCategory']);
+                Route::put('categories/{category}', [CatalogTaxonomyController::class, 'updateCategory']);
+                Route::delete('categories/{category}', [CatalogTaxonomyController::class, 'archiveCategory']);
                 Route::apiResource('products', ProductController::class)->except(['index', 'show']);
                 Route::post('upload', [ImageController::class, 'upload'])->middleware('throttle:10,1')->name('upload');
                 Route::apiResource('users', UserController::class);

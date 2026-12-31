@@ -2,47 +2,77 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Catalog\ChangeProductStatus;
+use App\Actions\Catalog\SaveProduct;
+use App\Enums\ProductStatus;
 use App\Http\Requests\ProductCreateRequest;
 use App\Http\Requests\ProductUpdateRequest;
 use App\Http\Resources\ProductResource;
+use App\Models\Category;
 use App\Models\Product;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Symfony\Component\HttpFoundation\Response;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProductController extends Controller
 {
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request)
     {
         Gate::authorize('viewAny', Product::class);
-
-        return ProductResource::collection(Product::orderByDesc('id')->paginate(15));
+        $filters = $request->validate(['category_id' => ['sometimes', 'integer', 'min:1'], 'brand_id' => ['sometimes', 'integer', 'min:1'], 'sort' => ['sometimes', 'in:newest,price_asc,price_desc']]);
+        $query = Product::query()->visible()->with(['brand', 'categories', 'translations']);
+        if (isset($filters['brand_id'])) { $query->where('brand_id', $filters['brand_id']); }
+        if (isset($filters['category_id'])) {
+            $ids = [(int) $filters['category_id']];
+            $frontier = $ids;
+            for ($depth = 0; $depth < 8 && $frontier; $depth++) {
+                $frontier = Category::query()->whereNull('archived_at')->whereIn('parent_id', $frontier)->limit(501)->pluck('id')->map(fn ($id) => (int) $id)->diff($ids)->values()->all();
+                $ids = array_merge($ids, $frontier);
+                if (count($ids) > 500) { throw ValidationException::withMessages(['category_id' => 'Category filter is too broad.']); }
+            }
+            $query->whereHas('categories', fn ($q) => $q->whereNull('categories.archived_at')->whereIn('categories.id', $ids));
+        }
+        $sort = $filters['sort'] ?? 'newest';
+        if ($sort === 'price_asc') { $query->orderBy('price')->orderBy('id'); }
+        elseif ($sort === 'price_desc') { $query->orderByDesc('price')->orderByDesc('id'); }
+        else { $query->orderByDesc('id'); }
+        return ProductResource::collection($query->paginate(15)->withQueryString());
     }
 
-    public function show(Product $product): ProductResource
+    public function show(Product $product)
     {
-        Gate::authorize('view', $product);
-
-        return new ProductResource($product);
+        abort_unless($product->isVisible(), 404);
+        return new ProductResource($product->load(['brand', 'categories', 'translations', 'media', 'variants' => fn ($q) => $q->where('active', true)->with(['options','inventory'])]));
     }
 
-    public function store(ProductCreateRequest $request): Response
+    public function staff()
     {
-        return (new ProductResource(Product::create($request->validated())))->response()->setStatusCode(201);
+        Gate::authorize('create', Product::class);
+        return ProductResource::collection(Product::query()->with(['brand', 'categories', 'translations'])->orderByDesc('id')->paginate(15));
     }
 
-    public function update(ProductUpdateRequest $request, Product $product): ProductResource
+    public function store(ProductCreateRequest $request, SaveProduct $save)
     {
-        $product->update($request->validated());
-
-        return new ProductResource($product);
+        return (new ProductResource($save(null, $request->validated())))->response()->setStatusCode(201);
     }
 
-    public function destroy(Product $product): Response
+    public function update(ProductUpdateRequest $request, Product $product, SaveProduct $save)
+    {
+        return new ProductResource($save($product, $request->validated()));
+    }
+
+    public function transition(Request $request, Product $product, ChangeProductStatus $change)
+    {
+        Gate::authorize('update', $product);
+        $data = $request->validate(['status' => ['required', Rule::enum(ProductStatus::class)]]);
+        return new ProductResource($change($product, ProductStatus::from($data['status'])));
+    }
+
+    public function destroy(Product $product, ChangeProductStatus $change)
     {
         Gate::authorize('delete', $product);
-        $product->delete();
-
+        $change($product, ProductStatus::Archived);
         return response()->noContent();
     }
 }

@@ -96,7 +96,7 @@ export default function AdminDashboard() {
         try {
             const [chartRes, prodRes, ordRes, userRes, roleRes, permRes] = await Promise.allSettled([
                 axios.get('/api/v1/chart'),
-                axios.get('/api/v1/products'),
+                axios.get(hasPermission('edit_products') ? '/api/v1/catalog/staff/products' : '/api/v1/products'),
                 axios.get('/api/v1/orders'),
                 axios.get('/api/v1/users'),
                 axios.get('/api/v1/roles'),
@@ -171,13 +171,23 @@ export default function AdminDashboard() {
     };
 
     const deleteProduct = async (id) => {
-        if (!window.confirm('Delete this product?')) return;
+        if (!window.confirm('Archive this product permanently?')) return;
         try {
             await axios.delete(`/api/v1/products/${id}`);
-            setProducts((prev) => prev.filter((p) => p.id !== id));
-            notify('Product deleted');
+            loadAllData();
+            notify('Product archived');
         } catch {
-            notify('Failed to delete product', 'error');
+            notify('Failed to archive product', 'error');
+        }
+    };
+
+    const publishProduct = async (id) => {
+        try {
+            await axios.patch(`/api/v1/catalog/products/${id}/status`, { status: 'published' });
+            notify('Product published');
+            loadAllData();
+        } catch (err) {
+            notify(err.response?.data?.message || 'Unable to publish product', 'error');
         }
     };
 
@@ -496,16 +506,19 @@ export default function AdminDashboard() {
                                         <td className="py-3">
                                             <img src={p.image} alt={p.title} className="w-10 h-10 rounded-lg object-cover bg-slate-800" />
                                         </td>
-                                        <td className="py-3 font-medium">{p.title}</td>
+                                        <td className="py-3 font-medium">{p.title} <span className="text-xs text-slate-400">({p.status || "legacy"})</span></td>
                                         <td className="py-3">${Number(p.price).toFixed(2)}</td>
                                         <td className="py-3 text-right space-x-2">
+                                            {['draft', 'legacy'].includes(p.status) && <button className="text-xs text-green-400" onClick={() => publishProduct(p.id)}>Publish</button>}
                                             <button
+                                                disabled={p.status === 'archived'}
                                                 onClick={() => setProductModal(p)}
                                                 className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
                                             >
                                                 <Edit3 className="w-4 h-4" />
                                             </button>
                                             <button
+                                                disabled={p.status === 'archived'}
                                                 onClick={() => deleteProduct(p.id)}
                                                 className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400"
                                             >

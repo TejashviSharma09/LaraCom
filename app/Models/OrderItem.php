@@ -10,7 +10,7 @@ class OrderItem extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['product_id', 'product_title', 'price', 'quantity', 'unit_price_minor'];
+    protected $fillable = ['product_id', 'product_title', 'price', 'quantity', 'unit_price_minor', 'variant_id', 'sku_snapshot'];
 
     protected function casts(): array
     {
@@ -21,6 +21,8 @@ class OrderItem extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+    public function variant(): BelongsTo { return $this->belongsTo(ProductVariant::class, 'variant_id'); }
 
     public function product(): BelongsTo
     {

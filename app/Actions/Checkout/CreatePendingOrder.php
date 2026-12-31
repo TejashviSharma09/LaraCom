@@ -48,6 +48,8 @@ final class CreatePendingOrder
             foreach ($quote->lines as $line) {
                 $order->orderItems()->create([
                     'product_id' => $line->productId,
+                    'variant_id' => $line->variantId,
+                    'sku_snapshot' => $line->sku,
                     'product_title' => $line->title,
                     'price' => MinorMoney::toDecimal($line->unitPriceMinor),
                     'unit_price_minor' => $line->unitPriceMinor,

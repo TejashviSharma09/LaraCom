@@ -26,8 +26,8 @@ final readonly class PendingOrderData
 
     public function fingerprint(): string
     {
-        $items = array_map(fn (CartItem $item) => [$item->productId, $item->quantity], $this->items);
-        usort($items, fn ($a, $b) => $a[0] <=> $b[0]);
+        $items = array_map(fn (CartItem $item) => [$item->variantId === null ? $item->productId : 'variant:'.$item->variantId, $item->quantity], $this->items);
+        usort($items, fn ($a, $b) => is_int($a[0]) && is_int($b[0]) ? $a[0] <=> $b[0] : strcmp((string)$a[0], (string)$b[0]));
 
         return hash('sha256', json_encode([$items, $this->firstName, $this->lastName, $this->shippingAddress], JSON_THROW_ON_ERROR));
     }

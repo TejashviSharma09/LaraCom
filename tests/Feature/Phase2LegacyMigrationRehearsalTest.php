@@ -22,7 +22,7 @@ class Phase2LegacyMigrationRehearsalTest extends TestCase
 
         try {
             $integrity = database_path('migrations/2026_12_28_120300_add_pending_order_integrity.php');
-            $paths = array_values(array_diff(glob(database_path('migrations/*.php')), [$integrity]));
+            $paths = array_values(array_filter(glob(database_path('migrations/*.php')), fn ($path) => basename($path) < basename($integrity)));
             $this->assertSame(0, Artisan::call('migrate', [
                 '--database' => $name, '--path' => $paths, '--realpath' => true, '--force' => true,
             ]));

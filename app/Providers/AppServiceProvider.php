@@ -21,6 +21,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(CartPricing::class, DatabaseCartPricing::class);
+        $this->app->bind(\App\Contracts\CartEstimateRules::class, \App\Services\ConfiguredCartEstimateRules::class);
     }
 
     /**
