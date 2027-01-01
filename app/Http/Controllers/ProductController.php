@@ -20,7 +20,7 @@ class ProductController extends Controller
     public function index(Request $request)
     {
         Gate::authorize('viewAny', Product::class);
-        $filters = $request->validate(['category_id' => ['sometimes', 'integer', 'min:1'], 'brand_id' => ['sometimes', 'integer', 'min:1'], 'sort' => ['sometimes', 'in:newest,price_asc,price_desc']]);
+        $filters = $request->validate(['category_id' => ['sometimes', 'integer', 'min:1'], 'brand_id' => ['sometimes', 'integer', 'min:1'], 'sort' => ['sometimes', 'in:newest,price_asc,price_desc'], 'page'=>['sometimes','integer','between:1,1000'], 'locale'=>['sometimes','in:en,hi,fr']]);
         $query = Product::query()->visible()->with(['brand', 'categories', 'translations']);
         if (isset($filters['brand_id'])) { $query->where('brand_id', $filters['brand_id']); }
         if (isset($filters['category_id'])) {
@@ -37,13 +37,18 @@ class ProductController extends Controller
         if ($sort === 'price_asc') { $query->orderBy('price')->orderBy('id'); }
         elseif ($sort === 'price_desc') { $query->orderByDesc('price')->orderByDesc('id'); }
         else { $query->orderByDesc('id'); }
-        return ProductResource::collection($query->paginate(15)->withQueryString());
+        $page=(int)($filters['page']??1);
+        $dimensions=['category_id'=>(int)($filters['category_id']??0),'brand_id'=>(int)($filters['brand_id']??0),
+            'locale'=>$filters['locale']??app()->getLocale(),'sort'=>$sort];
+        return ProductResource::collection(app(\App\Services\CatalogCache::class)->page('products',$dimensions,$page,15,
+            fn()=>$query->paginate(15,['*'],'page',$page)));
     }
 
     public function show(Product $product)
     {
         abort_unless($product->isVisible(), 404);
-        return new ProductResource($product->load(['brand', 'categories', 'translations', 'media', 'variants' => fn ($q) => $q->where('active', true)->with(['options','inventory'])]));
+        return new ProductResource(app(\App\Services\CatalogCache::class)->remember('product',['id'=>$product->id,'locale'=>app()->getLocale(),'currency'=>'USD'],
+            fn()=>$product->load(['brand', 'categories', 'translations', 'media', 'variants' => fn ($q) => $q->where('active', true)->with(['options','inventory'])])));
     }
 
     public function staff()

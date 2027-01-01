@@ -8,9 +8,10 @@ use App\Actions\Catalog\DefaultVariant;
 use App\Actions\Checkout\CreateAtomicCheckout;
 use App\Actions\Inventory\AdjustInventory;
 use App\Actions\Payments\{ManageRefund,ReconcilePayment};
+use App\Domain\RelayDomainEvent;
 use App\DTOs\AtomicCheckoutData;
 use App\Enums\ProductStatus;
-use App\Models\{CommerceOutbox,Order,PaymentAttempt,Product,Role,User};
+use App\Models\{CommerceOutbox,DomainEffect,DomainOutbox,Order,PaymentAttempt,Product,Role,User};
 use Illuminate\Support\Facades\{DB,Http};
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -34,6 +35,10 @@ if (($argv[1]??'')==='--finalize') {
     }]);
     $result=app(ReconcilePayment::class)($attempt->id);
     exit($result==='succeeded'?0:1);
+}
+if (($argv[1]??'')==='--relay') {
+    echo "READY\n";flush();
+    exit(app(RelayDomainEvent::class)->handle((int)$argv[2]) ? 0 : 1);
 }
 if (($argv[1]??'')==='--refund') {
     $order=Order::findOrFail((int)$argv[2]);$actor=User::findOrFail((int)$argv[3]);
@@ -77,8 +82,42 @@ foreach(['finalize','refund'] as $scenario) {
     $stock=$variant->inventory()->firstOrFail();
     if ($codes!==$expected || $stock->on_hand!==9 || $stock->reserved!==0
         || CommerceOutbox::where('order_id',$order->id)->count()!==1
+        || DomainOutbox::where('event_key','order-paid:'.$order->id)->count()!==1
         || ($scenario==='refund' && ($attempt->refunds()->count()!==1 || (int)$attempt->refunds()->sum('amount_minor')!==700))) {
         fwrite(STDERR,"$scenario failed reconciliation.\n");exit(1);
     }
     echo "PASS $scenario: no duplicate consumption or excess refund.\n";
 }
+
+// Two independent processes compete for the same committed paid event. The refund
+// above must not change the original sandbox invoice snapshot or duplicate effects.
+$event=DomainOutbox::where('event_key','order-paid:'.$order->id)->firstOrFail();
+DB::beginTransaction();$children=[];
+try {
+    DomainOutbox::query()->lockForUpdate()->findOrFail($event->id);
+    for($i=0;$i<2;$i++) {
+        $p=new Process([PHP_BINARY,__FILE__,'--relay',(string)$event->id,'--confirm-disposable']);
+        $p->setTimeout(60);$p->start();$children[]=$p;
+    }
+    foreach($children as $p) {
+        if (!$p->waitUntil(fn($type,$output)=>str_contains($output,'READY'))) {
+            throw new RuntimeException('Domain relay worker failed to start.');
+        }
+    }
+    DB::commit();
+} catch(Throwable $e) {
+    DB::rollBack();foreach($children as $p){$p->stop(1);}throw $e;
+}
+foreach($children as $p) {
+    if ($p->wait()!==0) {
+        fwrite(STDERR,"Domain relay worker failed.\n");exit(1);
+    }
+}
+$effects=DomainEffect::where('outbox_id',$event->id);
+if (!$event->fresh()->processed_at || (clone $effects)->count()!==3
+    || (clone $effects)->where('channel','invoice_snapshot')->count()!==1
+    || (clone $effects)->where('channel','receipt')->count()!==1
+    || (clone $effects)->where('channel','audit')->count()!==1) {
+    fwrite(STDERR,"Domain relay duplicate or missing effect.\n");exit(1);
+}
+echo "PASS domain relay: one invoice, receipt intent and audit after concurrent relay.\n";

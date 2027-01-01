@@ -2,12 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Auth\CreateRegisteredUser;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Models\Role;
-use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -50,8 +49,7 @@ class AuthController extends Controller
         $data['role_id'] = $role->id;
         $data['password'] = Hash::make($data['password']);
 
-        $user = User::create($data);
-        event(new Registered($user));
+        $user = app(CreateRegisteredUser::class)($data);
 
         return (new UserResource($user))->response()->setStatusCode(201);
     }

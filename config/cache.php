@@ -16,6 +16,7 @@ return [
     */
 
     'default' => env('CACHE_STORE', 'database'),
+    'limiter' => env('RATE_LIMIT_STORE', env('CACHE_STORE', 'database')),
 
     /*
     |--------------------------------------------------------------------------
@@ -76,6 +77,13 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
+        ],
+
+        // Coordination keys must never share an evictable catalog cache.
+        'redis_coordination' => [
+            'driver' => 'redis',
+            'connection' => 'default',
+            'lock_connection' => 'default',
         ],
 
         'dynamodb' => [

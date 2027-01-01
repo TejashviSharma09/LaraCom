@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Auth\CreateRegisteredUser;
 use App\Actions\Auth\RevokeCredentials;
 use App\Http\Requests\UpdateInfoRequest;
 use App\Http\Requests\UpdatePasswordRequest;
@@ -9,7 +10,6 @@ use App\Http\Requests\UserCreateRequest;
 use App\Http\Requests\UserUpdateRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -39,8 +39,7 @@ class UserController extends Controller
         Gate::authorize('create', User::class);
         $data = $request->safe()->only(['first_name', 'last_name', 'email', 'password', 'role_id']);
         $data['password'] = Hash::make($data['password']);
-        $user = User::create($data);
-        event(new Registered($user));
+        $user = app(CreateRegisteredUser::class)($data);
 
         return (new UserResource($user))->response()->setStatusCode(201);
     }

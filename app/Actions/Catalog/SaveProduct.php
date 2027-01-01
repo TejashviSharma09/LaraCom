@@ -1,6 +1,7 @@
 <?php
 namespace App\Actions\Catalog;
 
+use App\Domain\CatalogInvalidation;
 use App\Enums\ProductStatus;
 use App\Models\Brand;
 use App\Models\Category;
@@ -36,6 +37,8 @@ final class SaveProduct
             app(DefaultVariant::class)->ensure($product, syncPrice: true);
             if (array_key_exists('category_ids', $data)) {
                 $product->categories()->sync($data['category_ids']);
+                // Pivot sync uses bulk SQL; model observers cannot see those writes.
+                app(CatalogInvalidation::class)->afterCommit();
             }
 
             return $product;

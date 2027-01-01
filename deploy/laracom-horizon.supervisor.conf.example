@@ -1,0 +1,13 @@
+[program:laracom-horizon]
+command=/usr/bin/php /srv/laracom/artisan horizon
+directory=/srv/laracom
+user=www-data
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+stopwaitsecs=130
+redirect_stderr=true
+stdout_logfile=/var/log/laracom/horizon.log
+stdout_logfile_maxbytes=20MB
+stdout_logfile_backups=5

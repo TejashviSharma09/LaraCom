@@ -2,12 +2,23 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Schedule;
 
-Schedule::command('laracom:reconcile-payments')->everyFiveMinutes()->withoutOverlapping();
-Schedule::command('laracom:consume-commerce-outbox')->everyMinute()->withoutOverlapping();
-Schedule::command('laracom:process-payment-events')->everyMinute()->withoutOverlapping();
-Schedule::command('laracom:expire-checkouts')->everyMinute()->withoutOverlapping();
+use App\Services\Operations\ScheduledOperation;
+
+foreach ([
+    'laracom:reconcile-payments'=>'everyFiveMinutes',
+    'laracom:consume-commerce-outbox'=>'everyMinute',
+    'laracom:relay-domain-events'=>'everyMinute',
+    'laracom:dispatch-invoices'=>'everyMinute',
+    'laracom:process-payment-events'=>'everyMinute',
+    'laracom:expire-checkouts'=>'everyMinute',
+    'laracom:resume-transfers'=>'everyFiveMinutes',
+    'laracom:prune-transfers --apply'=>'daily',
+    'laracom:daily-report'=>'daily',
+    'laracom:dispatch-notifications'=>'everyMinute',
+    'laracom:prune-phone-challenges --apply'=>'daily',
+] as $command=>$frequency) { ScheduledOperation::register($command,$frequency); }
+if (config('horizon.enabled')) { ScheduledOperation::register('horizon:snapshot','everyFiveMinutes'); }
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -34,14 +45,13 @@ Artisan::command('laracom:create-admin {email}', function (): int {
     }
 
     $role = \App\Models\Role::where('system_key', 'admin')->firstOrFail();
-    $user = \App\Models\User::create([
+    app(\App\Actions\Auth\CreateRegisteredUser::class)([
         'email' => $validated['email'],
         'first_name' => $validated['first_name'],
         'last_name' => $validated['last_name'],
         'password' => \Illuminate\Support\Facades\Hash::make($validated['password']),
         'role_id' => $role->id,
     ]);
-    event(new \Illuminate\Auth\Events\Registered($user));
     $this->info('Administrator created. Sign in and verify the email before accessing the dashboard.');
 
     return 0;

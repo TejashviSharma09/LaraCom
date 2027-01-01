@@ -23,10 +23,12 @@ use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
-    Route::apiResource('products', ProductController::class)->only(['index', 'show']);
+    Route::apiResource('products', ProductController::class)->only(['index', 'show'])->middleware(\App\Http\Middleware\ResolveLocale::class);
+    Route::get('settings/public',[\App\Http\Controllers\SettingsController::class,'publicOptions'])->middleware(\App\Http\Middleware\ResolveLocale::class);
     Route::get('attributes', [VariantCatalogController::class, 'attributes']);
     Route::get('brands', [CatalogTaxonomyController::class, 'brands']);
-    Route::get('categories', [CatalogTaxonomyController::class, 'categories']);
+    Route::get('categories', [CatalogTaxonomyController::class, 'categories'])->middleware(\App\Http\Middleware\ResolveLocale::class);
+    Route::post('webhooks/twilio/status',[\App\Http\Controllers\TwilioStatusController::class,'receive'])->middleware('throttle:120,1');
     Route::post('webhooks/payments/{gateway}', [\App\Http\Controllers\PaymentWebhookController::class, 'receive'])->middleware('throttle:120,1');
     Route::post('checkout/quote', [CheckoutController::class, 'quote'])->middleware('throttle:checkout');
 
@@ -55,6 +57,14 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:6,1');
 
             Route::middleware('verified')->group(function (): void {
+                Route::middleware(\App\Http\Middleware\ResolveLocale::class)->group(function () {
+                    Route::get('staff/settings',[\App\Http\Controllers\SettingsController::class,'index']);
+                    Route::patch('staff/settings/{key}',[\App\Http\Controllers\SettingsController::class,'update'])->middleware('throttle:12,1');
+                    Route::put('user/locale',[\App\Http\Controllers\SettingsController::class,'locale']);
+                });
+                Route::post('user/phone/challenge',[\App\Http\Controllers\PhoneVerificationController::class,'start'])->middleware('throttle:phone-otp');
+                Route::post('user/phone/verify',[\App\Http\Controllers\PhoneVerificationController::class,'verify'])->middleware('throttle:10,1');
+                Route::put('user/phone/whatsapp-preference',[\App\Http\Controllers\PhoneVerificationController::class,'preference'])->middleware('throttle:6,1');
                 Route::put('user/info', [UserController::class, 'updateInfo'])->middleware('throttle:6,1')->name('user.update.info');
                 Route::put('user/password', [UserController::class, 'updatePassword'])->middleware('throttle:6,1')->name('user.update.password');
                 Route::get('user/orders', [OrderController::class, 'mine']);
@@ -91,6 +101,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 Route::apiResource('permissions', PermissionController::class)->only('index');
                 Route::get('chart', [DashboardController::class, 'chart'])->name('dashboard.chart');
 
+                Route::post('staff/transfers/{kind}', [\App\Http\Controllers\CommerceTransferController::class, 'store'])->whereIn('kind',['import','export'])->middleware('throttle:6,1');
+                Route::get('staff/transfers/{transfer}', [\App\Http\Controllers\CommerceTransferController::class, 'show'])->whereNumber('transfer');
+                Route::get('staff/transfers/{transfer}/download', [\App\Http\Controllers\CommerceTransferController::class, 'download'])->whereNumber('transfer');
+                Route::get('staff/transfers/{transfer}/errors', [\App\Http\Controllers\CommerceTransferController::class, 'errors'])->whereNumber('transfer');
+                Route::post('staff/transfers/{transfer}/cancel', [\App\Http\Controllers\CommerceTransferController::class, 'cancel'])->whereNumber('transfer');
                 Route::get('orders/export-csv', [OrderController::class, 'exportCsv'])->name('export.csv');
                 Route::post('checkout/orders', [\App\Http\Controllers\AtomicCheckoutController::class, 'store'])->middleware('throttle:checkout')->name('checkout.orders');
                 Route::post('checkout/orders/{order}/payment', [\App\Http\Controllers\SandboxPaymentController::class, 'initialize'])->whereNumber('order')->middleware('throttle:checkout');
@@ -105,3 +120,5 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         });
     });
 });
+
+Route::get('external/v1/catalog',[\App\Http\Controllers\ExternalCatalogController::class,'index'])->middleware(['throttle:60,1',\App\Http\Middleware\ExternalCatalogAuth::class]);

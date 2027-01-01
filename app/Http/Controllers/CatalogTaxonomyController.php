@@ -12,13 +12,18 @@ use Illuminate\Validation\ValidationException;
 
 class CatalogTaxonomyController extends Controller
 {
-    public function brands() { return Brand::query()->whereNull('archived_at')->orderBy('id')->paginate(30); }
+    public function brands(Request $request) {
+        $page=(int)($request->validate(['page'=>'sometimes|integer|between:1,1000'])['page']??1);
+        return app(\App\Services\CatalogCache::class)->page('brands',[],$page,30,fn()=>Brand::query()->whereNull('archived_at')->orderBy('id')->paginate(30,['*'],'page',$page));
+    }
     public function categories(Request $request)
     {
-        $locale = $request->query('locale', 'en');
+        $locale = $request->query('locale', app()->getLocale());
         if (! is_string($locale) || ! in_array($locale, ['en','hi','fr'], true)) { $locale = 'en'; }
-        return Category::query()->whereNull('archived_at')->with(['translations'=>fn ($q)=>$q->where('locale',$locale)])->orderBy('id')->paginate(30)
-            ->through(fn ($c)=>['id'=>$c->id,'parent_id'=>$c->parent_id,'slug'=>$c->slug,'name'=>$c->translations->first()?->name ?? $c->name]);
+        $page=(int)($request->validate(['page'=>'sometimes|integer|between:1,1000'])['page']??1);
+        return app(\App\Services\CatalogCache::class)->page('categories',['locale'=>$locale],$page,30,
+            fn()=>Category::query()->whereNull('archived_at')->with(['translations'=>fn ($q)=>$q->where('locale',$locale)])->orderBy('id')
+            ->paginate(30,['*'],'page',$page)->through(fn ($c)=>['id'=>$c->id,'parent_id'=>$c->parent_id,'slug'=>$c->slug,'name'=>$c->translations->first()?->name ?? $c->name]));
     }
 
     public function storeBrand(Request $request) { return response()->json($this->saveBrand($request, new Brand), 201); }

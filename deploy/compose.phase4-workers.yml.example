@@ -1,0 +1,27 @@
+# Example fragment for a separately secured application deployment. No Redis host ports.
+services:
+  redis-queue:
+    image: redis:7.4-alpine
+    command: ["redis-server","--appendonly","yes","--maxmemory-policy","noeviction","--requirepass","${REDIS_PASSWORD:?required}"]
+    volumes: [queue_data:/data]
+    restart: unless-stopped
+  redis-cache:
+    image: redis:7.4-alpine
+    command: ["redis-server","--maxmemory","128mb","--maxmemory-policy","allkeys-lru","--requirepass","${REDIS_CACHE_PASSWORD:?required}"]
+    restart: unless-stopped
+  horizon:
+    image: ${LARACOM_IMAGE:?required}
+    command: ["php","artisan","horizon"]
+    env_file: [.env]
+    volumes: [private_storage:/app/storage/app/private]
+    stop_grace_period: 130s
+    restart: unless-stopped
+  scheduler:
+    image: ${LARACOM_IMAGE:?required}
+    command: ["php","artisan","schedule:work"]
+    env_file: [.env]
+    volumes: [private_storage:/app/storage/app/private]
+    restart: unless-stopped
+volumes:
+  queue_data:
+  private_storage:

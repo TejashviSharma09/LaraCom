@@ -7,7 +7,6 @@ use App\Exceptions\SocialIdentityConflict;
 use App\Models\Role;
 use App\Models\SocialAccount;
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -16,8 +15,7 @@ final class ResolveSocialAccount
 {
     public function signIn(ProviderIdentity $identity): User
     {
-        $created = false;
-        $user = DB::transaction(function () use ($identity, &$created): User {
+        return DB::transaction(function () use ($identity): User {
             $account = $this->find($identity);
             if ($account) {
                 if ($account->user->isAdministrator()) {
@@ -30,7 +28,7 @@ final class ResolveSocialAccount
             }
 
             $parts = preg_split('/\s+/', $identity->name, 2);
-            $user = User::create([
+            $user = app(CreateRegisteredUser::class)([
                 'first_name' => $parts[0] ?: 'Store',
                 'last_name' => $parts[1] ?? 'Customer',
                 'email' => $identity->verifiedEmail,
@@ -38,17 +36,9 @@ final class ResolveSocialAccount
                 'role_id' => Role::customer()->id,
             ]);
             $this->link($user, $identity);
-            $created = true;
 
             return $user;
         });
-
-        if ($created) {
-            // Independent LaraCom verification is still required for protected resources.
-            event(new Registered($user));
-        }
-
-        return $user;
     }
 
     public function link(User $user, ProviderIdentity $identity): void

@@ -14,7 +14,7 @@ class ProcessPaymentEvent implements ShouldQueue
     use Queueable;
     public int $tries=1;
     public int $timeout=90;
-    public function __construct(public int $eventId) {}
+    public function __construct(public int $eventId) { $this->onQueue('payments'); }
 
     public function handle(ReconcilePayment $reconcile): void
     {

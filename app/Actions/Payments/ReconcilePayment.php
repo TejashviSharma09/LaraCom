@@ -3,6 +3,7 @@
 namespace App\Actions\Payments;
 
 use App\Actions\Inventory\ReservationService;
+use App\Domain\RecordDomainEvent;
 use App\Enums\{OrderStatus,PaymentAttemptStatus};
 use App\Models\{CommerceOutbox,Order,PaymentAttempt};
 use App\Payments\{CheckoutInvariants,GatewayException,GatewayManager,SandboxGuard};
@@ -53,8 +54,10 @@ final class ReconcilePayment
             $row->update(['status'=>PaymentAttemptStatus::Succeeded,'provider_payment_id'=>$observation->paymentId,
                 'client_session'=>null,'operation_started_at'=>null]);
             $order->update(['status'=>OrderStatus::Paid]);
-            CommerceOutbox::query()->create(['order_id'=>$order->id,'event_type'=>'sandbox_order_paid',
+            $source = CommerceOutbox::query()->create(['order_id'=>$order->id,'event_type'=>'sandbox_order_paid',
                 'payload'=>['order_id'=>$order->id,'payment_reference'=>$row->reference,'environment'=>'sandbox']]);
+            // Fan out from the exact Phase 3 event in the same financial transaction.
+            app(RecordDomainEvent::class)->paid($source);
             return 'succeeded';
         },3);
     }

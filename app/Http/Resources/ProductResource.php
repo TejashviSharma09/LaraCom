@@ -15,7 +15,7 @@ class ProductResource extends JsonResource
     public function toArray(Request $request): array
     {
         // return parent::toArray($request);
-        $locale = $request->routeIs('api.v1.catalog.staff', 'api.v1.products.store', 'api.v1.products.update') ? null : $request->query('locale', 'en');
+        $locale = $request->routeIs('api.v1.catalog.staff', 'api.v1.products.store', 'api.v1.products.update') ? null : $request->query('locale', app()->getLocale());
         $translation = $this->relationLoaded('translations') && is_string($locale) && in_array($locale, ['en','hi','fr'], true)
             ? $this->translations->firstWhere('locale', $locale) : null;
         return [

@@ -15,7 +15,7 @@ return [
 
     'guard' => 'web',
 
-    'middleware' => [],
+    'middleware' => [\App\Http\Middleware\ExternalTokenGate::class],
 
     /*
     |--------------------------------------------------------------------------

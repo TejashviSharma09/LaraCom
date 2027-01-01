@@ -1,0 +1,1 @@
+<?php return ['saved'=>'Setting saved.','invalid_setting'=>'The setting value has an invalid type or range.','receipt'=>'Sandbox receipt','shipment'=>'Sandbox fulfillment update','stock'=>'Low stock alert'];

@@ -1,5 +1,6 @@
 <?php
 namespace App\Actions\Payments;
+use App\Domain\RecordDomainEvent;
 use App\Enums\{OrderStatus,PaymentAttemptStatus,PermissionName};
 use App\Models\{Order,OrderFulfillment,User};
 use App\Payments\SandboxGuard;
@@ -22,6 +23,8 @@ final class FulfillSandboxOrder
             if ($fulfillment->status==='fulfilled') { return $fulfillment; }
             abort_unless($fulfillment->status==='pending',409);
             $fulfillment->update(['status'=>'fulfilled','actor_id'=>$actor->id,'fulfilled_at'=>now()]);
+            // OrderShipped means simulated fulfillment only; no carrier or physical shipment.
+            app(RecordDomainEvent::class)->shipped($order->id, $fulfillment->id);
             return $fulfillment;
         },3);
     }
