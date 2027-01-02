@@ -1,0 +1,19 @@
+{
+  "release_sha": "",
+  "environment": "staging",
+  "reviewer": "",
+  "checks": {
+    "phase1_5_ci": "",
+    "container_scan_sbom": "",
+    "staging_https_csrf_rbac": "",
+    "sandbox_signed_webhooks_or_disabled": "",
+    "digest_deploy_rollback": "",
+    "load_and_concurrency": "",
+    "backup_restore_rpo_rto": "",
+    "alerts_failure_drills": "",
+    "security_review": "",
+    "architecture_and_demo": ""
+  },
+  "open_critical_high_findings": [],
+  "live_commerce_authorized": false
+}
