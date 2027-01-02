@@ -11,6 +11,8 @@ use App\Models\Order;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use App\Enums\OrderStatus;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -24,7 +26,9 @@ class OrderController extends Controller
             $query->where('user_id', $request->user()->id);
         }
 
-        return OrderResource::collection($query->paginate(15));
+        $filters = $request->validate(['status'=>['sometimes',Rule::enum(OrderStatus::class)],'page'=>['sometimes','integer','between:1,1000']]);
+        if (isset($filters['status'])) { $query->where('status', $filters['status']); }
+        return OrderResource::collection($query->paginate(15)->withQueryString());
     }
 
     public function mine(Request $request): AnonymousResourceCollection

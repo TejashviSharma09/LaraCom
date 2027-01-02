@@ -67,6 +67,12 @@ class ProductController extends Controller
         return ProductResource::collection(Product::query()->with(['brand', 'categories', 'translations'])->orderByDesc('id')->paginate(15));
     }
 
+    public function staffDetail(Product $product): ProductResource
+    {
+        Gate::authorize('update', $product);
+        return new ProductResource($product->load(['brand', 'categories', 'media', 'variants.options', 'variants.inventory']));
+    }
+
     public function store(ProductCreateRequest $request, SaveProduct $save)
     {
         return (new ProductResource($save(null, $request->validated())))->response()->setStatusCode(201);

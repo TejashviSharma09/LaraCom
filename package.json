@@ -21,7 +21,7 @@
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react": "^5.2.0",
         "autoprefixer": "^10.6.2",
-        "axios": "^1.21.1",
+        "axios": "1.22.0",
         "concurrently": "^9.0.1",
         "eslint": "9.39.5",
         "eslint-plugin-react-hooks": "7.1.1",
@@ -41,13 +41,13 @@
         "@stripe/stripe-js": "^10.3.0",
         "@tanstack/react-query": "5.109.0",
         "c3": "0.7.20",
-        "chart.js": "^4.6.1",
-        "lucide-react": "^1.73.0",
         "react": "^19.3.1",
-        "react-chartjs-2": "^5.3.1",
         "react-dom": "^19.3.1",
         "react-hook-form": "7.95.0",
         "react-router-dom": "^7.18.5",
         "zod": "4.6.7"
+    },
+    "overrides": {
+        "d3-color": "3.1.0"
     }
 }

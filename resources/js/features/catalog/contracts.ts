@@ -5,7 +5,7 @@ export type Locale = z.infer<typeof localeSchema>;
 export const minor = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const currency = z.literal('USD'); // current backend supports only USD
 export const taxonomy = z.object({ id, name: z.string(), slug: z.string() });
-export const variant = z.object({ id, sku: z.string(), price_minor: minor, currency, availability: z.string(), option_ids: z.array(id) });
+export const variant = z.object({ id, sku: z.string(), price_minor: minor, currency, availability: z.string(), active:z.boolean().optional(), option_ids: z.array(id) });
 export const product = z.object({
   id, title: z.string(), description: z.string(), image: z.string(), price: z.union([z.string(), z.number()]),
   variants: z.array(variant).optional(), media: z.array(z.object({id,url:z.string(),position:z.number()})).optional(),

@@ -73,6 +73,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 Route::delete('user/social-accounts/{socialAccount}', [SocialAuthController::class, 'unlink'])->middleware('throttle:6,1');
 
                 Route::get('catalog/staff/products', [ProductController::class, 'staff'])->name('catalog.staff');
+                Route::get('catalog/staff/products/{product}', [ProductController::class, 'staffDetail'])->name('catalog.staff.detail');
                 Route::patch('catalog/products/{product}/status', [ProductController::class, 'transition'])->name('catalog.transition');
                 Route::apiResource('addresses', AddressController::class)->except(['show']);
                 Route::get('coupons', [CouponController::class, 'index']);
@@ -100,6 +101,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 Route::apiResource('roles', RoleController::class);
                 Route::apiResource('permissions', PermissionController::class)->only('index');
                 Route::get('chart', [DashboardController::class, 'chart'])->name('dashboard.chart');
+                Route::get('staff/analytics', \App\Http\Controllers\StaffAnalyticsController::class)->middleware('throttle:20,1');
 
                 Route::post('staff/transfers/{kind}', [\App\Http\Controllers\CommerceTransferController::class, 'store'])->whereIn('kind',['import','export'])->middleware('throttle:6,1');
                 Route::get('staff/transfers/{transfer}', [\App\Http\Controllers\CommerceTransferController::class, 'show'])->whereNumber('transfer');

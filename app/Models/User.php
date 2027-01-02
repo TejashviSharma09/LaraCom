@@ -81,7 +81,8 @@ class User extends Authenticatable implements OAuthenticatable, MustVerifyEmail
     {
         return $this->isAdministrator()
             || $this->hasAccess(PermissionName::EditProducts)
-            || $this->hasAccess(PermissionName::ViewOrders);
+            || $this->hasAccess(PermissionName::ViewOrders)
+            || $this->hasAccess(PermissionName::AdjustInventory);
     }
 
     public function socialAccounts(): HasMany
