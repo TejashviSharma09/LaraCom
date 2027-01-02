@@ -60,7 +60,7 @@ class Phase3GatewayTest extends TestCase
             'https://api-m.sandbox.paypal.com/v2/checkout/orders'=>Http::response(['id'=>'PAYPAL_TEST','status'=>'CREATED'],201),
             'https://api-m.sandbox.paypal.com/v2/checkout/orders/PAYPAL_TEST/capture'=>Http::response(['status'=>'COMPLETED'],201)]);
         $url='/api/v1/checkout/orders/'.$order->id;
-        $this->postJson($url.'/payment')->assertOk()->assertJsonPath('data.client.order_id','PAYPAL_TEST');
+        $this->postJson($url.'/payment')->assertOk()->assertJsonPath('data.client.order_id','PAYPAL_TEST')->assertJsonPath('data.client.paypal_client_id',config('payments.paypal.client_id'))->assertJsonMissingPath('data.client.secret');
         $this->postJson($url.'/paypal/capture')->assertAccepted()->assertJsonPath('data.status','capturing');
         $this->postJson($url.'/paypal/capture')->assertConflict();
         Http::assertSentCount(4);

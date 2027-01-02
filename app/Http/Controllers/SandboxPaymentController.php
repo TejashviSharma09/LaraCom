@@ -10,9 +10,13 @@ class SandboxPaymentController extends Controller
     public function initialize(Request $request, int $order, InitializePayment $initialize): JsonResponse
     {
         $attempt=$initialize($request->user(),$order);
+        $client = $attempt->client_session;
+        if ($attempt->gateway === \App\Enums\PaymentGateway::PayPal) {
+            $client['paypal_client_id'] = config('payments.paypal.client_id');
+        }
         return response()->json(['data'=>['reference'=>$attempt->reference,'gateway'=>$attempt->gateway->value,
             'status'=>$attempt->status->value,'environment'=>'sandbox','amount_minor'=>$attempt->amount_minor,
-            'currency'=>$attempt->currency,'client'=>$attempt->client_session,'payable'=>false]])->header('Cache-Control','no-store');
+            'currency'=>$attempt->currency,'client'=>$client,'payable'=>false]])->header('Cache-Control','no-store');
     }
 
     public function capture(Request $request,int $order,CapturePaypalPayment $capture): JsonResponse
