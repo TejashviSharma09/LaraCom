@@ -57,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
         \Laravel\Horizon\Horizon::auth(fn ($request): bool =>
             config('horizon.enabled') && Gate::forUser($request->user('web'))->allows('viewHorizon'));
 
+        if (app()->environment(['staging', 'production'])) { Passport::loadKeysFrom(storage_path('keys')); }
         Passport::tokensCan(['catalog:read'=>'Read the published external catalog']);
         Passport::tokensExpireIn(now()->addMinutes(30));
         Passport::refreshTokensExpireIn(now()->addDays(30));

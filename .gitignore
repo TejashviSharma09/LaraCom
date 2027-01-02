@@ -25,3 +25,8 @@ Thumbs.db
 
 /playwright-report/
 /test-results/
+
+/deploy/production/*.env
+/deploy/production/releases/
+/deploy/production/backups/
+/deploy/production/evidence/
