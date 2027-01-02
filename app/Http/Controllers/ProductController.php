@@ -20,7 +20,7 @@ class ProductController extends Controller
     public function index(Request $request)
     {
         Gate::authorize('viewAny', Product::class);
-        $filters = $request->validate(['category_id' => ['sometimes', 'integer', 'min:1'], 'brand_id' => ['sometimes', 'integer', 'min:1'], 'sort' => ['sometimes', 'in:newest,price_asc,price_desc'], 'page'=>['sometimes','integer','between:1,1000'], 'locale'=>['sometimes','in:en,hi,fr']]);
+        $filters = $request->validate(['category_id' => ['sometimes', 'integer', 'min:1'], 'brand_id' => ['sometimes', 'integer', 'min:1'], 'sort' => ['sometimes', 'in:newest,price_asc,price_desc'], 'page'=>['sometimes','integer','between:1,1000'], 'locale'=>['sometimes','in:en,hi,fr'], 'search'=>['sometimes','string','max:100']]);
         $query = Product::query()->visible()->with(['brand', 'categories', 'translations']);
         if (isset($filters['brand_id'])) { $query->where('brand_id', $filters['brand_id']); }
         if (isset($filters['category_id'])) {
@@ -33,6 +33,12 @@ class ProductController extends Controller
             }
             $query->whereHas('categories', fn ($q) => $q->whereNull('categories.archived_at')->whereIn('categories.id', $ids));
         }
+        $search = trim($filters['search'] ?? '');
+        if ($search !== '') {
+            $query->where(fn ($q) => $q->where('title', 'like', '%'.$search.'%')
+                ->orWhereHas('translations', fn ($t) => $t->where('locale', $filters['locale'] ?? app()->getLocale())
+                    ->where('name', 'like', '%'.$search.'%')));
+        }
         $sort = $filters['sort'] ?? 'newest';
         if ($sort === 'price_asc') { $query->orderBy('price')->orderBy('id'); }
         elseif ($sort === 'price_desc') { $query->orderByDesc('price')->orderByDesc('id'); }
@@ -40,6 +46,10 @@ class ProductController extends Controller
         $page=(int)($filters['page']??1);
         $dimensions=['category_id'=>(int)($filters['category_id']??0),'brand_id'=>(int)($filters['brand_id']??0),
             'locale'=>$filters['locale']??app()->getLocale(),'sort'=>$sort];
+        // Arbitrary search terms are not cached, preventing unbounded cache cardinality.
+        if ($search !== '') {
+            return ProductResource::collection($query->paginate(15, ['*'], 'page', $page)->withQueryString());
+        }
         return ProductResource::collection(app(\App\Services\CatalogCache::class)->page('products',$dimensions,$page,15,
             fn()=>$query->paginate(15,['*'],'page',$page)));
     }
