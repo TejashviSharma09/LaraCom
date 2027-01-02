@@ -182,10 +182,60 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
+      - name: Install PHP for browser fixtures
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, curl, pdo_sqlite, gd, zip, sodium, xml, xmlwriter, pcntl, posix
+          tools: composer:v2
+          coverage: none
+      - name: Install browser and backend dependencies
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          npx playwright install --with-deps chromium
+      - name: Browser flows with disposable SQLite
+        env:
+          APP_ENV: local
+          APP_DEBUG: 'false'
+          APP_URL: http://127.0.0.1:8765
+          DB_CONNECTION: sqlite
+          DB_URL: ''
+          SESSION_DRIVER: database
+          SESSION_SECURE_COOKIE: 'false'
+          SESSION_DOMAIN: 'null'
+          SANCTUM_STATEFUL_DOMAINS: 127.0.0.1:8765
+          CACHE_STORE: array
+          QUEUE_CONNECTION: sync
+          MAIL_MAILER: array
+          CHECKOUT_ATOMIC_SANDBOX: 'true'
+          CHECKOUT_TEST_RULES: 'true'
+          PAYMENTS_SANDBOX_ENABLED: 'false'
+          COMMERCE_NOTIFICATIONS_ENABLED: 'false'
+          BCRYPT_ROUNDS: '4'
+        run: |
+          set -euo pipefail
+          export DB_DATABASE="$RUNNER_TEMP/laracom-phase5-browser.sqlite"
+          touch "$DB_DATABASE"
+          php artisan migrate --force
+          php scripts/phase5-browser-fixtures.php --confirm-disposable
+          php artisan serve --host=127.0.0.1 --port=8765 > "$RUNNER_TEMP/laracom-browser.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:8765/up >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --silent --fail http://127.0.0.1:8765/up >/dev/null
+          npm run test:e2e
       - name: Audit locked JavaScript dependencies
         if: ${{ always() }}
         run: npm audit --audit-level=high

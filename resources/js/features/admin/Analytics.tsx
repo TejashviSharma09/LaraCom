@@ -1,5 +1,5 @@
 import { useEffect,useRef,useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import c3 from 'c3';
 import 'c3/c3.css';
 import { z } from 'zod';
@@ -17,7 +17,7 @@ export function SeriesChart({labels,columns,kind='bar'}:{labels:string[];columns
     const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(()=>chart.current?.resize());observer?.observe(el.current);
     return()=>{observer?.disconnect();chart.current?.destroy();chart.current=null;};
   },[kind]);
-  useEffect(()=>{chart.current?.categories(labels);chart.current?.load({columns,unload:true});},[columns,labels]);
+  useEffect(()=>{chart.current?.categories(labels);chart.current?.load({columns});},[columns,labels]);
   return <div aria-hidden="true" ref={el}/>;
 }
 function CountChart({title,rows}:{title:string;rows:Labeled[]}) {
@@ -27,7 +27,7 @@ const end=new Date().toISOString().slice(0,10),start=new Date(Date.now()-29*8640
 export default function Analytics() {
   const [from,setFrom]=useState(start),[to,setTo]=useState(end),[mode,setMode]=useState<'live'|'sandbox'>('live');
   const [filter,setFilter]=useState({from:start,to:end,environment:'live',currency:'USD',timezone:'UTC'});
-  const query=useQuery({queryKey:['staff-analytics',filter],queryFn:({signal})=>get(envelope(report),'/api/v1/staff/analytics?'+new URLSearchParams(filter),signal)});
+  const query=useQuery({queryKey:['staff-analytics',filter],placeholderData:keepPreviousData,queryFn:({signal})=>get(envelope(report),'/api/v1/staff/analytics?'+new URLSearchParams(filter),signal)});
   const r=query.data?.data;
   return <section><h2>Commerce analytics</h2><form className="panel form-grid" onSubmit={e=>{e.preventDefault();setFilter({from,to,environment:mode,currency:'USD',timezone:'UTC'});}}>
     <label>From (UTC)<input type="date" required value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To (UTC)<input type="date" required min={from} value={to} onChange={e=>setTo(e.target.value)}/></label>

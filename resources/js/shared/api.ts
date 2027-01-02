@@ -28,7 +28,7 @@ export const permission = z.string();
 export const profileSchema = z.object({
   id, first_name: z.string(), last_name: z.string(), email: z.string(),
   email_verified_at: z.string().nullable(), is_administrator: z.boolean(), can_access_admin: z.boolean(),
-  permissions: z.array(permission)
+  permissions: z.array(permission), locale: z.enum(['en','hi','fr']).optional()
 });
 export type Profile = z.infer<typeof profileSchema>;
 export function can(user: Profile | null | undefined, action: string) {

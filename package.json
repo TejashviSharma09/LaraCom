@@ -6,7 +6,9 @@
         "build": "vite build",
         "dev": "vite",
         "typecheck": "tsc --noEmit",
-        "lint": "eslint resources/js --ext .ts,.tsx"
+        "lint": "eslint resources/js --ext .ts,.tsx",
+        "test": "vitest run",
+        "test:e2e": "playwright test"
     },
     "devDependencies": {
         "@eslint/js": "9.39.5",

@@ -21,8 +21,8 @@ export default function Account() {
     <div className="panel"><h2>Password</h2><AsyncForm label="Change password" action={async data=>{await mutate(ignored,'put','/api/v1/user/password',{current_password:field(data,'current_password'),password:field(data,'password'),password_confirmation:field(data,'password_confirmation')});location.assign('/login');}}>
       <label>Current password<input name="current_password" type="password" required autoComplete="current-password"/></label><label>New password<input name="password" type="password" required minLength={12} maxLength={72} autoComplete="new-password"/></label><label>Confirm password<input name="password_confirmation" type="password" required autoComplete="new-password"/></label>
     </AsyncForm></div>
-    <div className="panel"><h2>Language and cart</h2><AsyncForm label="Save preferred language" action={async data=>{const locale=localeSchema.parse(field(data,'locale'));await mutate(ignored,'put','/api/v1/user/locale',{locale});await cache.invalidateQueries({queryKey:['catalog']});}}>
-      <label>Preferred language<select name="locale" defaultValue="en"><option value="en">English</option><option value="hi">हिन्दी</option><option value="fr">Français</option></select></label>
+    <div className="panel"><h2>Language and cart</h2><AsyncForm label="Save preferred language" action={async data=>{const locale=localeSchema.parse(field(data,'locale'));await mutate(ignored,'put','/api/v1/user/locale',{locale});await cache.invalidateQueries({queryKey:['catalog']});await session.refetch();}}>
+      <label>Preferred language<select name="locale" defaultValue={user.locale??'en'}><option value="en">English</option><option value="hi">हिन्दी</option><option value="fr">Français</option></select></label>
     </AsyncForm><AsyncForm label="Merge guest cart" action={async()=>{const result=await mutate(cart,'post','/api/v1/cart/merge');await cache.invalidateQueries({queryKey:['cart']});setMergeNote(result.merge_adjustments.map(a=>'Variant '+a.variant_id+': '+a.requested+' → '+a.accepted).join('; ')||'Cart synchronized.');}}/>{mergeNote&&<p role="status">{mergeNote}</p>}</div>
     <Addresses userId={user.id}/><Social userId={user.id}/><Phone/><Orders userId={user.id}/>
   </section>;
@@ -67,6 +67,6 @@ export function OrderDetail() {
   if(query.error)return <ErrorNotice error={query.error}/>;
   const o=query.data?.data;if(!o)return null;
   return <section className="panel"><Link to="/account">Back to account</Link><h1>Order #{o.id}</h1><p>Status: {payment.data?.status??o.status}</p><p>Total: {formatTotal(o)}</p><p>Shipping: {o.shipping_address}</p><ul>{o.orderItems?.map(i=><li key={i.id}>{i.product_title} × {i.quantity}</li>)}</ul>
-    <ErrorNotice error={payment.error}/>{payment.data&&<><p>Payment: {payment.data.payment_status} ({payment.data.environment})</p>{payment.data.refunds.map(r=><p key={r.reference}>Refund {r.reference}: {r.status}</p>)}<button onClick={()=>payment.refetch()}>Refresh status</button>
+    <ErrorNotice error={payment.error}/>{payment.data&&<><p>Payment: {payment.data.payment_status} ({payment.data.environment})</p><p>Fulfillment: {payment.data.fulfillment_status??'Not fulfilled'}</p>{payment.data.refunds.map(r=><p key={r.reference}>Refund {r.reference}: {r.status}</p>)}<button onClick={()=>payment.refetch()}>Refresh status</button>
     {payment.data.status==='pending_payment'&&<Link className="button" to={'/checkout/orders/'+o.id}>Continue sandbox payment</Link>}</>}</section>;
 }

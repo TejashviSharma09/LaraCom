@@ -28,6 +28,7 @@ class CommerceOperationsController extends Controller
         $row=Order::query()->where('user_id',$request->user()->id)->findOrFail($order);
         $attempt=$row->paymentAttempt()->firstOrFail();
         $refunds=$attempt->refunds()->select('reference','amount_minor','currency','status')->orderBy('id')->get();
-        return response()->json(['data'=>['status'=>$row->status->value,'payment_status'=>$attempt->status->value,'refunds'=>$refunds,'environment'=>$attempt->environment]],200)->header('Cache-Control','no-store');
+        $fulfillment = \Illuminate\Support\Facades\DB::table('order_fulfillments')->where('order_id', $row->id)->first(['status', 'fulfilled_at']);
+        return response()->json(['data'=>['fulfillment_status'=>$fulfillment?->status,'fulfilled_at'=>$fulfillment?->fulfilled_at,'status'=>$row->status->value,'payment_status'=>$attempt->status->value,'refunds'=>$refunds,'environment'=>$attempt->environment]],200)->header('Cache-Control','no-store');
     }
 }

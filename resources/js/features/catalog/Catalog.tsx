@@ -5,11 +5,12 @@ import { envelope, get } from '../../shared/api';
 import { ErrorNotice, Empty, Loading, Pager } from '../../shared/ui';
 import { localeSchema, page, rawPage, product, taxonomy, safeImage, money } from './contracts';
 import { useCart, useCartChange } from './cart';
+import { useSession } from '../../shared/session';
 
 const stringPage = (value:string|null) => Math.min(1000,Math.max(1,Math.floor(Number(value)||1)));
 const positive = (value:string|null) => /^\d+$/.test(value??'') && Number(value)>0 ? value : null;
 export default function Catalog() {
-  const [params,setParams]=useSearchParams(); const locale=localeSchema.catch('en').parse(params.get('locale'));
+  const [params,setParams]=useSearchParams(); const session=useSession(); const locale=localeSchema.catch('en').parse(params.get('locale')??session.data?.locale);
   const current=stringPage(params.get('page')), search=params.get('search')?.slice(0,100)??'';
   const [draft,setDraft]=useState(search);
   useEffect(()=>{setDraft(search);},[search]);

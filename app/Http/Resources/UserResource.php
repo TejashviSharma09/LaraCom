@@ -21,6 +21,7 @@ class UserResource extends JsonResource
             'last_name' => $this->last_name, 
             'email' => $this->email,
             'email_verified_at' => $this->email_verified_at,
+            'locale' => $this->locale ?? 'en',
             'is_administrator' => $this->resource->isAdministrator(),
             'can_access_admin' => $this->resource->canAccessAdmin(),
             'permissions' => $this->resource->permissions()->values(),

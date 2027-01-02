@@ -1,0 +1,20 @@
+# Include inside a TLS-enabled server with correct document root and PHP-FPM socket.
+# Phase 6 owns complete production deployment. Never cache HTML, API or auth responses at a proxy.
+location /build/assets/ {
+    try_files $uri =404;
+    expires 1y;
+    add_header Cache-Control "public, immutable";
+}
+location = /build/manifest.json { deny all; }
+location / {
+    try_files $uri $uri/ /index.php?$query_string;
+}
+# Only Laravel front controller may be executed.
+location = /index.php {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+    fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+    add_header Cache-Control "private, no-store" always;
+}
+location ~ \.php$ { return 404; }
+location ~ /\.(?!well-known).* { deny all; }

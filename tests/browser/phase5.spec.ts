@@ -1,0 +1,65 @@
+import {test,expect,type Page} from '@playwright/test';
+async function signIn(page:Page,who:string) {
+  await page.goto('/login');
+  await page.getByLabel('Email',{exact:true}).fill(who+'@phase5.example.test');
+  await page.getByLabel('Password',{exact:true}).fill('Phase5-Only-Test!482');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Account',exact:true})).toBeVisible();
+}
+test('guest browse, locale, cart merge, verified checkout and safe recovery',async({page,browser})=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('/');
+  await page.getByLabel('Search products').fill('Mountain');
+  await expect(page).toHaveURL(/search=Mountain/);
+  await page.getByLabel('Language').selectOption('fr');
+  await expect(page.getByRole('heading',{name:'Boutique'})).toBeVisible();
+  await page.getByRole('link',{name:'Phase5 Mountain Jacket'}).click();
+  await page.getByRole('button',{name:'Add to cart'}).click();
+  await expect(page.getByText('Cart updated.')).toBeVisible();
+  await page.getByRole('link',{name:'View cart'}).click();
+  await expect(page.getByRole('table')).toBeVisible();
+  await page.getByRole('link',{name:'Proceed to checkout'}).click();
+  await expect(page.getByRole('heading',{name:'Sign in'})).toBeVisible();
+  await page.getByLabel('Email',{exact:true}).fill('customer@phase5.example.test');
+  await page.getByLabel('Password',{exact:true}).fill('Phase5-Only-Test!482');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Sandbox checkout'})).toBeVisible();
+  await page.getByLabel('Test shipping address').fill('123 Test Street, Test City');
+  await page.getByRole('button',{name:'Get server quote'}).click();
+  await expect(page.getByText(/Estimated total/)).toBeVisible();
+  await page.getByRole('button',{name:'Reserve stock and create order'}).click();
+  await expect(page).toHaveURL(/\/checkout\/orders\/\d+$/);
+  await expect(page.getByText(/Order: pending_payment/)).toBeVisible();
+  const orderPath=new URL(page.url()).pathname;
+  // Provider disabled in fixture: UI must never treat an error as paid.
+  await page.getByRole('button',{name:'Initialize sandbox payment'}).click();
+  await expect(page.getByRole('alert')).toContainText('Service unavailable');
+  await page.reload();
+  await expect(page.getByText(/Order: pending_payment/)).toBeVisible();
+  const context=await browser.newContext();const other=await context.newPage();
+  await signIn(other,'other');await other.goto(orderPath);
+  await expect(other.getByRole('alert')).toBeVisible();
+  await context.close();
+  page.once('dialog',d=>d.accept());
+  await page.getByRole('button',{name:'Cancel unstarted order'}).click();
+  await expect(page.getByText(/Order: cancelled/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+test('staff charts, accessible table and customer denial',async({page})=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  await signIn(page,'admin');await page.goto('/admin/analytics');
+  await expect(page.getByRole('heading',{name:'Commerce analytics'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Gross and net after refunds'})).toBeVisible();
+  await expect(page.locator('.c3 svg').first()).toBeVisible();
+  await page.getByLabel('Environment').selectOption('sandbox');
+  await page.getByRole('button',{name:'Apply filters (max 90 days)'}).click();
+  await expect(page.getByText(/SYNTHETIC TEST DATA/)).toBeVisible();
+  await expect(page.getByRole('table').first()).toBeVisible();
+  await page.getByRole('link',{name:'Catalog',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Catalog management'})).toBeVisible();
+  await page.getByRole('button',{name:'Sign out'}).click();
+  await signIn(page,'other');
+  await page.goto('/admin/analytics');await expect(page.getByRole('alert')).toContainText('Access denied');
+  await page.goto('/this-page-does-not-exist');await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
+  expect(errors).toEqual([]);
+});
