@@ -1,0 +1,33 @@
+# Replace staging.example.com and certificate paths; install TLS first.
+# No request URI or query string in access logging. Nginx error logs may include URI;
+# restrict access, retention and forwarding (never expose error logs to clients).
+log_format laracom_safe '$time_iso8601 $request_method $status $request_time';
+server {
+    listen 80;
+    server_name staging.example.com;
+    return 308 https://staging.example.com$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name staging.example.com;
+    ssl_certificate /etc/letsencrypt/live/staging.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/staging.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log /var/log/nginx/laracom-access.log laracom_safe;
+    error_log /var/log/nginx/laracom-error.log crit;
+    client_max_body_size 12m;
+    add_header Strict-Transport-Security "max-age=86400" always;
+    # Staging is private by default. Install an htpasswd file outside the repo.
+    auth_basic "LaraCom staging";
+    auth_basic_user_file /etc/nginx/laracom-staging.htpasswd;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host staging.example.com;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Forwarded "";
+        proxy_set_header Authorization "";
+        proxy_read_timeout 80s;
+    }
+}
