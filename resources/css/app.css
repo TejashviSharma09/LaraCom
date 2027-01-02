@@ -10,3 +10,33 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+@source "../**/*.ts";
+@source "../**/*.tsx";
+.commerce { min-height:100vh; background:#f6f7f5; color:#162528; }
+.commerce a { color:#14665d; text-decoration:underline; text-underline-offset:3px; }
+.commerce h1 { font-size:clamp(1.7rem,4vw,2.6rem); font-weight:700; line-height:1.2; margin-bottom:.75rem; }
+.commerce h2 { font-size:1.35rem; font-weight:650; margin-bottom:.7rem; }
+.commerce h3 { font-weight:650; }
+.commerce button, .commerce .button { background:#176a60; color:white; border:1px solid transparent; border-radius:.45rem; padding:.55rem .9rem; cursor:pointer; text-decoration:none; }
+.commerce button:disabled { opacity:.55; cursor:not-allowed; }
+.commerce input, .commerce select, .commerce textarea { display:block; width:100%; color:#162528; background:white; border:1px solid #a6b7b5; border-radius:.4rem; padding:.55rem; }
+.commerce input[type=checkbox] { width:auto; display:inline-block; margin-right:.4rem; }
+.commerce label { display:block; font-weight:550; }
+.commerce label > * { margin-top:.35rem; }
+.commerce :focus-visible { outline:3px solid #d99427; outline-offset:3px; }
+.site-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; padding:1rem max(1rem,calc((100vw - 1140px)/2)); background:white; border-bottom:1px solid #d9e1df; }
+.site-header nav, .actions { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; }
+.wordmark { font-size:1.3rem; font-weight:800; text-decoration:none!important; }
+.content { max-width:1140px; margin:auto; padding:2rem 1rem; }
+.panel { padding:1.2rem; border:1px solid #dae2df; border-radius:.7rem; background:white; margin-bottom:1rem; }
+.notice { padding:.8rem; background:#e9f1ed; border-radius:.4rem; margin:.6rem 0; }
+.error { color:#8b2030; background:#fff0f0; }
+.form-grid { display:grid; gap:.85rem; max-width:42rem; }
+.cards { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); }
+.product-image { width:100%; aspect-ratio:4/3; object-fit:contain; background:#f1f3f1; border-radius:.5rem; }
+.table-wrap { overflow:auto; }
+.commerce table { border-collapse:collapse; width:100%; }
+.commerce th,.commerce td { text-align:left; border-bottom:1px solid #dae2df; padding:.65rem; }
+.skip { position:absolute; left:-999px; }
+.skip:focus { left:1rem; top:1rem; z-index:50; background:white; padding:.7rem; }
