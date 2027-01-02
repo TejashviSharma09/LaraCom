@@ -51,6 +51,13 @@ return [
     */
 
     'channels' => [
+        'telemetry' => [
+            'driver' => 'monolog',
+            'handler' => StreamHandler::class,
+            'handler_with' => ['stream' => 'php://stderr'],
+            'formatter' => \Monolog\Formatter\JsonFormatter::class,
+            'level' => 'info',
+        ],
 
         'stack' => [
             'driver' => 'stack',

@@ -61,7 +61,7 @@ jobs:
           php artisan key:generate
       - name: Incremental Pint gate
         if: matrix.database == 'sqlite'
-        run: vendor/bin/pint --test app/Console/Commands/ProductionReady.php
+        run: vendor/bin/pint --test app/Console/Commands/ProductionReady.php app/Console/Commands/ProductionMetrics.php app/Http/Middleware/ProductionTelemetry.php config/operations.php tests/Feature/Phase6OperationsTest.php
       - name: Permit audited trigger migrations in disposable MySQL service
         if: matrix.database == 'mysql'
         env:
