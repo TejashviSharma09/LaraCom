@@ -59,6 +59,9 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env
           php artisan key:generate
+      - name: Incremental Pint gate
+        if: matrix.database == 'sqlite'
+        run: vendor/bin/pint --test app/Console/Commands/ProductionReady.php
       - name: Permit audited trigger migrations in disposable MySQL service
         if: matrix.database == 'mysql'
         env:
@@ -239,3 +242,116 @@ jobs:
       - name: Audit locked JavaScript dependencies
         if: ${{ always() }}
         run: npm audit --audit-level=high
+
+  production-images:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Phase 6 PHP and shell syntax
+        run: |
+          for script in deploy/production/*.sh; do bash -n "$script"; done
+          docker run --rm -v "$PWD:/src:ro" -w /src php:8.4-cli php -l app/Console/Commands/ProductionReady.php
+      - name: Build both immutable release targets
+        run: |
+          set -euo pipefail
+          docker build --target app --build-arg RELEASE_SHA="$GITHUB_SHA" -f Dockerfile.production -t laracom-app:ci .
+          docker build --target web --build-arg RELEASE_SHA="$GITHUB_SHA" -f Dockerfile.production -t laracom-web:ci .
+      - name: Scan application image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: laracom-app:ci
+          scan-type: image
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+          scanners: vuln,secret
+      - name: Scan web image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: laracom-web:ci
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+          scanners: vuln,secret
+      - name: Generate application SBOM
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: laracom-app:ci
+          format: cyclonedx
+          output: laracom-app.cdx.json
+          exit-code: '0'
+      - name: Generate web SBOM
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: laracom-web:ci
+          format: cyclonedx
+          output: laracom-web.cdx.json
+          exit-code: '0'
+      - name: Disposable production topology smoke
+        run: bash deploy/production/ci-smoke.sh
+      - name: Save scanned images for trusted main publication
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save laracom-app:ci laracom-web:ci -o laracom-images.tar
+      - name: Upload scanned images for main publication
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: laracom-scanned-images-${{ github.sha }}
+          path: laracom-images.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - name: Upload release evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: laracom-release-${{ github.sha }}
+          path: |
+            *.cdx.json
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-images:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: production-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: laracom-scanned-images-${{ github.sha }}
+      - run: docker load -i laracom-images.tar
+      - name: Publish scanned images (main push only)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for target in app web; do
+            remote="ghcr.io/$owner/laracom-$target:$GITHUB_SHA"
+            docker tag "laracom-$target:ci" "$remote"
+            docker push "$remote"
+            docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$remote" | grep "^ghcr.io/$owner/laracom-$target@sha256:" | head -1 > "$target.digest"
+            test -s "$target.digest"
+          done
+          printf '%s\n' "$GITHUB_SHA" > release.sha
+      - name: Upload deployment manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: laracom-deploy-${{ github.sha }}
+          path: |
+            app.digest
+            web.digest
+            release.sha
+          if-no-files-found: error
+          retention-days: 30
